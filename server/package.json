@@ -1,0 +1,9 @@
+{
+  "name": "image-viewer-server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "fast-glob": "^3.3.3"
+  }
+}

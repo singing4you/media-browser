@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "noImplicitReturns": false,
+    "noFallthroughCasesInSwitch": false,
+    "moduleResolution": "bundler",
+    "target": "ES2022",
+    "module": "ESNext",
+    "baseUrl": ".",
+    "resolveJsonModule": true,
+    "skipLibCheck": true          // 跳过 node_modules 的类型检查，加快速度
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules"]
+}

@@ -1,0 +1,29 @@
+# Build and Release Folders
+bin-debug/
+bin-release/
+[Oo]bj/
+[Bb]in/
+server/node_modules
+src/node_modules
+server/thumbnails
+node_modules/
+vue-vite-app/node_modules/
+# Other files and folders
+.settings/
+
+# Executables
+*.swf
+*.air
+*.ipa
+*.apk
+
+# Project files, i.e. `.project`, `.actionScriptProperties` and `.flexProperties`
+# should NOT be excluded as they contain compiler settings and other important
+# information for Eclipse / Flash Builder.
+
+# Local data & build output
+server/data/
+vue-vite-app/dist/
+vue-vite-app/coverage/
+.vscode/
+.env
