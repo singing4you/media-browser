@@ -1,28 +1,29 @@
 {
-  "name": "media-browser-server",
+  "name": "image-viewer",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "本地媒体浏览器（前后端 monorepo，npm workspaces 统一管理依赖）",
-  "main": "server/index.js",
   "workspaces": [
     "server",
-    "vue-vite-app"
+    "client"
   ],
   "scripts": {
     "server": "node server/index.js",
     "dev:server": "nodemon server/index.js",
-    "client": "npm run dev --workspace vue-vite-app",
-    "build:client": "npm run build --workspace vue-vite-app"
+    "client": "npm run dev --workspace client",
+    "build:client": "npm run build --workspace client"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "fast-glob": "^3.3.3",
+    "normalize-path": "^3.0.0",
     "sharp": "^0.33.0"
   },
   "devDependencies": {
+    "@types/normalize-path": "^3.0.2",
     "nodemon": "^3.0.1"
   }
 }

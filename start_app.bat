@@ -28,10 +28,10 @@ start cmd /k "title Backend Server && node server/index.js"
 
 timeout /t 4 /nobreak >nul
 
-:: ---------- Vue Frontend ----------
+:: ---------- React Frontend ----------
 echo.
-echo [2/2] Starting Vue frontend...
-cd /d "%~dp0vue-vite-app"
+echo [2/2] Starting React frontend...
+cd /d "%~dp0client"
 
 :: Install dependencies if needed
 call npm install --silent 2>nul

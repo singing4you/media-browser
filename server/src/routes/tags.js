@@ -1,27 +1,40 @@
 // =============================================================================
-// 路由：全局标签（视频 + 图片文件夹聚合；标签是自由字符串，无需创建）
+// 按媒体类型的标签聚合与管理（视频标签 ↔ video_files，图片标签 ↔ image_folders）
 // =============================================================================
 
 import * as db from '../db/index.js';
-import { asyncHandler } from '../utils/http.js';
+import { asyncHandler } from '../lib/http.js';
+
+// type 参数 → 该类型的标签操作集；非法类型返回 null（调用方 400）
+function tagOps(type) {
+  if (type === 'video') return { get: db.getVideoTags, rename: db.renameVideoTag, del: db.deleteVideoTag };
+  if (type === 'image') return { get: db.getFolderTags, rename: db.renameFolderTag, del: db.deleteFolderTag };
+  return null;
+}
 
 export default function (app) {
-  // 所有标签及使用次数
+  // 某类型的所有标签
   app.get('/api/tags', asyncHandler(async (req, res) => {
-    res.json({ success: true, tags: db.getAllTags() });
+    const ops = tagOps(req.query.type);
+    if (!ops) return res.status(400).json({ success: false, error: 'type must be video or image' });
+    res.json({ success: true, tags: ops.get() });
   }));
 
-  // 全局重命名标签（仅精确匹配该元素，"父-子" 子标签不受影响）
+  // 重命名某类型下的标签
   app.post('/api/tags/rename', asyncHandler(async (req, res) => {
-    const { from, to } = req.body;
+    const { from, to, type } = req.body;
+    const ops = tagOps(type);
+    if (!ops) return res.status(400).json({ success: false, error: 'type must be video or image' });
     if (!from || !to) return res.status(400).json({ success: false, error: 'from and to required' });
-    db.renameTagEverywhere(from, to);
+    ops.rename(from, to);
     res.json({ success: true });
   }));
 
-  // 全局删除标签
+  // 删除某类型下的标签
   app.delete('/api/tags/:tagName', asyncHandler(async (req, res) => {
-    db.deleteTagEverywhere(decodeURIComponent(req.params.tagName));
+    const ops = tagOps(req.query.type);
+    if (!ops) return res.status(400).json({ success: false, error: 'type must be video or image' });
+    ops.del(decodeURIComponent(req.params.tagName));
     res.json({ success: true });
   }));
 }

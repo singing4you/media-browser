@@ -63,12 +63,14 @@ image-viewer/
 │   └── src/
 │       ├── config.js     # 集中配置（.env 覆盖默认值）
 │       ├── app.js        # 中间件 + 路由注册
-│       ├── db/           # 数据访问层：connection（连接/schema/迁移/事务）、
-│       │                 #   videos / images / tags（按领域拆分的查询）、index（桶入口）
-│       ├── services/     # 业务操作：media（缩略图/预览帧/雪碧图）、scanner（媒体库扫描同步）
-│       ├── routes/       # videos / images / tags / system / files / stream / thumbnail
-│       └── utils/        # http（asyncHandler/响应构造）、mediaFiles（扩展名/遍历/路径校验）
-└── vue-vite-app/         # React 19 + Vite + TypeScript + Tailwind 前端
+│       ├── db/           # 数据访问层：database（连接/schema/事务/基础查询）、
+│       │                 #   helpers（通用 CRUD + 标签通用操作，内部）、
+│       │                 #   videos / images（领域薄封装）、index（桶入口）
+│       ├── lib/          # http（asyncHandler/响应构造）、
+│       │                 #   media（扩展名/路径校验/目录遍历 + 缩略图/元数据/预览帧）、
+│       │                 #   scanner（媒体库扫描同步 + 扫描后后台增强）
+│       └── routes/       # videos / images / files / tags / thumbnail
+└── client/               # React 19 + Vite + TypeScript + Tailwind 前端
     └── src/
         ├── lib/          # media-adapter（API 层）、MediaContext（全局 store）
         ├── pages/        # Home（媒体库）、Watch（播放页）
@@ -81,14 +83,14 @@ image-viewer/
 - `image_files`：图片（路径、大小、`dir_path` 所属目录）
 - `image_folders`：图片文件夹元数据（`tags`，首次打标签时自动创建）
 
-标签是记录在行的 JSON 数组，元素为层级字符串（如 `动作电影-成龙`）；查询用前缀规则匹配（查 `动作电影` 命中其全部子级）。
+标签是记录在行的 JSON 数组，元素为字符串（仅一级标签，无层级前缀匹配）。标签按媒体类型拆分：视频标签只动 `video_files`，图片标签只动 `image_folders`，同名互不影响。
 
 ## API 概览
 
-- 视频：`GET /api/videos`（分页/标签/关键词过滤）、`GET|POST|DELETE /api/videos/:path/tags`、`POST /api/video-metadata/batch`、`GET /api/video-folders/summary`
-- 图片：`GET /api/images`、`GET /api/image-folders`、`GET /api/image-folders/:dir/images`、`GET|POST|DELETE /api/image-folders/:dir/tags`
-- 标签：`GET /api/tags`、`POST /api/tags/rename`、`DELETE /api/tags/:tagName`
-- 其他：`GET /api/search?q=`、`GET /api/stream?path=`（支持 Range）、`GET /api/thumbnail/:hash?path=`、`GET /api/scan-status`、`POST /api/scan`
+- 视频：`GET /api/videos`（全量）、`GET /api/videos/:path/tags`、`POST|DELETE /api/videos/:path/tags/:tag`、`POST /api/video-metadata/batch`、`GET /api/video-folders/summary`
+- 图片：`GET /api/image-folders`、`GET /api/image-folders/:dir/images`、`GET /api/image-folders/:dir/tags`、`POST|DELETE /api/image-folders/:dir/tags/:tag`
+- 标签（按类型，`type=video|image`）：`GET /api/tags?type=`、`POST /api/tags/rename`、`DELETE /api/tags/:tagName?type=`
+- 其他：`GET /api/stream?path=`（支持 Range）、`GET /api/thumbnail?path=&size=`、`GET /api/frame?path=&t=`、`POST /api/scan`
 
 ## 备注
 

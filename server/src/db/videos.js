@@ -1,75 +1,28 @@
-// =============================================================================
-// 视频数据访问：video_files 的查询与写入
-// =============================================================================
+import { TABLES } from './database.js'
+import { getRows, getRow, insertRow, updateRow, deleteRow, mutateTags, parseTags, getTags, renameTag, deleteTag } from './helpers.js'
 
-import { queryAll, queryOne, queryRun, parseTags, RECYCLE_FILTER } from './connection.js'
+// 视频增删改查
+export const createVideo = (file) => insertRow(TABLES.VIDEO_FILES, { name: file.name, path: file.path, size: file.size || 0 })
 
-// 全量返回（可选关键词过滤）；
-export function getVideos({ query: keyword } = {}) {
-  const conditions = [...RECYCLE_FILTER]
-  const params = []
-  if (keyword) {
-    conditions.push('(name LIKE ? OR path LIKE ?)')
-    params.push(`%${keyword}%`, `%${keyword}%`)
-  }
+export const updateVideo = (filePath, patch) => updateRow(TABLES.VIDEO_FILES, { path: filePath }, patch)
 
-  const rows = queryAll(
-    `SELECT * FROM video_files WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC`,
-    ...params
-  )
-  return rows.map(parseTags)
-}
+export const deleteVideo = (filePath) => deleteRow(TABLES.VIDEO_FILES, { path: filePath })
 
-export function getVideoByPath(filePath) {
-  return parseTags(queryOne('SELECT * FROM video_files WHERE path = ?', filePath))
-}
+export const getVideos = (options) => getRows(TABLES.VIDEO_FILES, options).map(parseTags)
 
-export function createVideo(file) {
-  const { name, path: p, size } = file
-  try {
-    const { lastInsertRowid } = queryRun(
-      'INSERT INTO video_files (name, path, size) VALUES (?, ?, ?)',
-      name, p, size || 0
-    )
-    return { id: lastInsertRowid, ...file }
-  } catch (e) {
-    if (e.message.includes('UNIQUE constraint')) return null
-    throw e
-  }
-}
+export const getVideoByPath = (filePath) => parseTags(getRow(TABLES.VIDEO_FILES, { path: filePath }))
 
-// 允许扫描/生成流程更新的字段白名单（tags 走专用函数）
-const VIDEO_UPDATABLE = ['name', 'size', 'thumbnail_path', 'preview_frames', 'duration', 'width', 'height']
 
-export function updateVideo(filePath, updates) {
-  const keys = VIDEO_UPDATABLE.filter(k => updates[k] !== undefined)
-  if (keys.length === 0) return false
-  queryRun(
-    `UPDATE video_files SET ${keys.map(k => `${k} = ?`).join(', ')}, updated_at = strftime('%s', 'now') WHERE path = ?`,
-    ...keys.map(k => updates[k]),
-    filePath
-  )
-  return true
-}
+// 视频标签单文件增删改
+export const addVideoTag = (filePath, tag) =>
+  mutateTags(TABLES.VIDEO_FILES, { where: { path: filePath } }, tags => tags.includes(tag) ? tags : [...tags, tag])
 
-export function deleteVideo(filePath) {
-  queryRun('DELETE FROM video_files WHERE path = ?', filePath)
-}
+export const removeVideoTag = (filePath, tag) =>
+  mutateTags(TABLES.VIDEO_FILES, { where: { path: filePath } }, tags => tags.filter(t => t !== tag))
 
-// 标签是整数组读出-修改-写回；并发冲突对单人本地工具可忽略
-export function addVideoTag(filePath, tag) {
-  const row = queryOne('SELECT tags FROM video_files WHERE path = ?', filePath)
-  if (!row) return false
-  const tags = JSON.parse(row.tags || '[]')
-  if (!tags.includes(tag)) tags.push(tag)
-  queryRun("UPDATE video_files SET tags = ?, updated_at = strftime('%s', 'now') WHERE path = ?", JSON.stringify(tags), filePath)
-  return true
-}
+// 视频标签全局查改
+export const getVideoTags = () => getTags(TABLES.VIDEO_FILES)
 
-export function removeVideoTag(filePath, tag) {
-  const row = queryOne('SELECT tags FROM video_files WHERE path = ?', filePath)
-  if (!row) return false
-  const tags = JSON.parse(row.tags || '[]').filter(t => t !== tag)
-  queryRun("UPDATE video_files SET tags = ?, updated_at = strftime('%s', 'now') WHERE path = ?", JSON.stringify(tags), filePath)
-  return true
-}
+export const renameVideoTag = (from, to) => renameTag(TABLES.VIDEO_FILES, from, to)
+
+export const deleteVideoTag = (tag) => deleteTag(TABLES.VIDEO_FILES, tag)

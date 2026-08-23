@@ -1,34 +1,25 @@
 // =============================================================================
-// 路由：图片列表、图片文件夹（聚合 + 元数据：标签）
+// 路由：图片文件夹（聚合列表、目录内图片、文件夹标签）
 // =============================================================================
 
 import * as db from '../db/index.js';
-import { asyncHandler, buildImageItem, coverUrl } from '../utils/http.js';
-
-// 目录记录 → 前端文件夹卡片项
-function buildFolderItem(f) {
-  return {
-    path: f.path,
-    name: f.name,
-    count: f.count,
-    thumbnail: f.coverPath ? coverUrl(f.coverPath) : null,
-    tags: f.tags || [],
-  };
-}
+import { asyncHandler, buildImageItem, coverUrl } from '../lib/http.js';
 
 export default function (app) {
-  // 图片平铺列表：全量返回（前端一次拿全量，筛选/排序在前端做）
-  app.get('/api/images', asyncHandler(async (req, res) => {
-    const rows = db.getImages();
-    res.json({ files: rows.map(buildImageItem), total: rows.length });
-  }));
-
-  // 图片文件夹列表（可按标签过滤）
+  // 图片文件夹列表
   app.get('/api/image-folders', asyncHandler(async (req, res) => {
-    const folders = db.getImageFolders({
-      tag: req.query.tag || undefined,
+    const folders = db.getImageFolders();
+    res.json({
+      folders: folders.map(
+        (f) => ({
+          path: f.path,
+          name: f.name,
+          count: f.count,
+          thumbnail: f.coverPath ? coverUrl(f.coverPath) : null,
+          tags: f.tags || [],
+        })
+      )
     });
-    res.json({ folders: folders.map(buildFolderItem) });
   }));
 
   // 某个文件夹下的图片（直接子级，按文件名排序）
@@ -43,10 +34,8 @@ export default function (app) {
     res.json({ success: true, tags: meta ? meta.tags : [] });
   }));
 
-  app.post('/api/image-folders/:dirPath/tags', asyncHandler(async (req, res) => {
-    const { tag } = req.body;
-    if (!tag) return res.status(400).json({ success: false, error: 'tag required' });
-    db.addFolderTag(decodeURIComponent(req.params.dirPath), tag);
+  app.post('/api/image-folders/:dirPath/tags/:tag', asyncHandler(async (req, res) => {
+    db.addFolderTag(decodeURIComponent(req.params.dirPath), decodeURIComponent(req.params.tag));
     res.json({ success: true });
   }));
 

@@ -4,14 +4,11 @@
 
 import express from 'express';
 import cors from 'cors';
-import config from './config.js';
-import streamRoutes from './routes/stream.js';
 import videoRoutes from './routes/videos.js';
-import thumbnailRoutes from './routes/thumbnail.js';
 import imageRoutes from './routes/images.js';
 import fileRoutes from './routes/files.js';
 import tagRoutes from './routes/tags.js';
-import systemRoutes from './routes/system.js';
+import thumbnailRoutes from './routes/thumbnail.js';
 
 const app = express();
 
@@ -28,22 +25,13 @@ app.use(cors({
 app.use(express.json());
 
 // =============================================================================
-// 缩略图静态服务
-// =============================================================================
-
-app.use('/thumbnails/imgs', express.static(config.thumbnailImgDir));
-app.use('/thumbnails/clips', express.static(config.thumbnailClipsDir));
-
-// =============================================================================
 // 注册路由
 // =============================================================================
 
-streamRoutes(app);
-thumbnailRoutes(app);
 videoRoutes(app);
 imageRoutes(app);
 fileRoutes(app);
 tagRoutes(app);
-systemRoutes(app);
+thumbnailRoutes(app);
 
 export default app;
