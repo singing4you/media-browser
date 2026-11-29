@@ -6,6 +6,7 @@ import config from '../config.js';
 import { asyncHandler } from '../lib/http.js';
 import { getPublicSettings, updateSettings, getTranscodeCacheDir } from '../lib/settings.js';
 import { getTranscodeCacheStats, clearTranscodeCache } from '../lib/media.js';
+import { wakeJavAuto } from '../lib/jav.js';
 
 // 设置面板的完整快照：运行时偏好 + 实际生效的缓存目录 + 缓存统计
 // 扫描根目录是启动时从 .env 读的部署级配置（mediaPaths），这里只读下发，改完需重启
@@ -27,7 +28,10 @@ export default function (app) {
   // 更新设置（校验失败 400）；保存即生效，无需重启
   app.put('/api/settings', (req, res) => {
     try {
-      updateSettings(req.body || {});
+      const patch = req.body || {};
+      updateSettings(patch);
+      // 打开自动抓取时立刻启动后台队列（否则要等下次扫描/重启）
+      if (patch.javAutoScrape === true) wakeJavAuto();
       res.json(buildSettingsPayload());
     } catch (err) {
       res.status(400).json({ error: err.message });

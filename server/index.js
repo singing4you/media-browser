@@ -6,6 +6,7 @@ import { execSync } from 'child_process';
 import config from './src/config.js';
 import app from './src/app.js';
 import { syncWithDatabase } from './src/lib/scanner.js';
+import { startJavService } from './src/lib/jav.js';
 
 // 启动前清理端口占用
 try {
@@ -29,6 +30,8 @@ app.listen(config.port, '0.0.0.0', async () => {
     // 打印完整 Error（含堆栈），err.message 无法定位错误来源
     console.error('[AutoSync] Error:', err);
   }
+  // JAV 元数据：识别番号 + 后台限速抓取（helper 不存在时只打日志，不影响媒体库）
+  startJavService();
 });
 
 console.log('[Server] 服务已启动，按 Ctrl+C 停止');

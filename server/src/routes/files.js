@@ -12,6 +12,7 @@ import { isPathAllowed, getCodecInfo, isBrowserPlayable, findCachedTranscode, tr
 import { getSettings } from '../lib/settings.js';
 import { asyncHandler } from '../lib/http.js';
 import * as scanner from '../lib/scanner.js';
+import { enqueueUnscrapedVideos } from '../lib/jav.js';
 
 // 正在落盘转码的源文件路径集合：同一文件并发请求时，只有第一个写缓存，其余只看不写
 const transcodeInflight = new Set();
@@ -250,6 +251,12 @@ export default function (app) {
   // 手动触发磁盘扫描：同步磁盘 → 数据库，返回本次增删改统计
   app.post('/api/scan', asyncHandler(async (req, res) => {
     const result = await scanner.syncWithDatabase();
+    // 扫描后自动识别新视频的 JAV 番号并排队抓取（后台限速执行，不阻塞接口响应）
+    try {
+      enqueueUnscrapedVideos();
+    } catch (error) {
+      console.error('[JAV] 扫描后排队失败：', error);
+    }
     res.json({
       success: true,
       added: result.added,

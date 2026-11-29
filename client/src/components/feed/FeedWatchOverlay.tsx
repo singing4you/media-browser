@@ -32,6 +32,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   llmBaseUrl: '',
   llmModel: '',
   llmApiKeySet: false,
+  javAutoScrape: true,
+  javScrapeInterval: 5,
   mediaPaths: [],
   effectiveTranscodeCacheDir: '',
   cache: { totalBytes: 0, fileCount: 0 },

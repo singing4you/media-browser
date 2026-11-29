@@ -20,6 +20,17 @@ export interface VideoItem {
   // 收藏：favoritedAt 为收藏时间（秒级时间戳，0 = 未收藏）
   isFavorite: boolean
   favoritedAt: number
+  // JAV 元数据：番号从文件名识别，其余来自后台抓取缓存（未识别 / 未抓取时为空值）
+  javCode: string
+  javTitle: string
+  javActors: string[]
+  javStudio: string
+  javSeries: string
+  javCoverUrl: string
+  // 发行时间（秒级时间戳，0 = 未知）
+  javReleaseUnix: number
+  // 抓取状态：pending / ok / failed / skipped；未识别番号时为空字符串
+  javStatus: string
 }
 
 export interface ImageItem {
@@ -63,6 +74,14 @@ export function mapFileToVideoItem(file: MediaFile): VideoItem {
     hasThumbnail,
     isFavorite: file.isFavorite === true,
     favoritedAt: file.favoritedAt || 0,
+    javCode: file.javCode || '',
+    javTitle: file.javTitle || '',
+    javActors: file.javActors || [],
+    javStudio: file.javStudio || '',
+    javSeries: file.javSeries || '',
+    javCoverUrl: file.javCoverUrl || '',
+    javReleaseUnix: file.javReleaseUnix || 0,
+    javStatus: file.javStatus || '',
   }
 }
 

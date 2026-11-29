@@ -1,9 +1,10 @@
 // 视频 / 图片文件夹共用的右键菜单（两边菜单结构必须完全一致）：
 // 打标签（TagSubMenu，多选时批量生效）/ 收藏 / AI 自动打标签 / 打开所在位置 / 删除（危险色）。
+// 视频额外有「JAV 信息」（打开 JAV 元数据弹窗，图片文件夹没有该项）。
 // 批量范围：右键的卡片在当前类型选中集合中且选中数 > 1 → 作用于全部选中项；否则只作用于当前卡片。
 // 也可由外部直接指定 scopePaths（标签管理行内右键复用），此时以传入作用域为准。
-import { type ReactNode } from 'react'
-import { FolderOpen, Trash2, Sparkles, Heart } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { FolderOpen, Trash2, Sparkles, Heart, Clapperboard } from 'lucide-react'
 import { useMediaStore } from '../../lib/MediaContext'
 import { showInExplorer } from '../../api'
 import {
@@ -14,6 +15,7 @@ import {
   ContextMenuSeparator,
 } from '@/components/ui/context-menu'
 import { TagSubMenu } from './TagSubMenu'
+import { JavInfoDialog } from '../jav/JavInfoDialog'
 
 type Kind = 'video' | 'folder'
 
@@ -40,22 +42,40 @@ function baseName(path: string): string {
 }
 
 export function MediaContextMenu({ kind, path, scopePaths, children }: MediaContextMenuProps) {
+  // JAV 信息弹窗的路径：状态放在菜单外层，菜单关闭（Content 卸载）后弹窗仍保留
+  const [javPath, setJavPath] = useState<string | null>(null)
+
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      {/* z-[130]：菜单在 body 下渲染，需高于 createPortal 的弹窗（TagManagerDialog/AutoTagDialog 为 z-[100]），
-          否则标签管理行内右键菜单会被弹窗遮罩盖住；tailwind-merge 会覆盖 context-menu 默认的 z-50 */}
-      <ContextMenuContent className="w-56 z-[130]">
-        {/* 菜单主体只在菜单打开时挂载（Radix Content 用 Presence 门控），
-            避免图库里每张卡片渲染时都遍历全量视频/文件夹数据 */}
-        <MediaContextMenuBody kind={kind} path={path} scopePaths={scopePaths} />
-      </ContextMenuContent>
-    </ContextMenu>
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+        {/* z-[130]：菜单在 body 下渲染，需高于 createPortal 的弹窗（TagManagerDialog/AutoTagDialog 为 z-[100]），
+            否则标签管理行内右键菜单会被弹窗遮罩盖住；tailwind-merge 会覆盖 context-menu 默认的 z-50 */}
+        <ContextMenuContent className="w-56 z-[130]">
+          {/* 菜单主体只在菜单打开时挂载（Radix Content 用 Presence 门控），
+              避免图库里每张卡片渲染时都遍历全量视频/文件夹数据 */}
+          <MediaContextMenuBody
+            kind={kind}
+            path={path}
+            scopePaths={scopePaths}
+            onOpenJav={setJavPath}
+          />
+        </ContextMenuContent>
+      </ContextMenu>
+      {javPath && <JavInfoDialog path={javPath} onClose={() => setJavPath(null)} />}
+    </>
   )
 }
 
 // 模块内专用：菜单主体（打标签 / 收藏 / AI 自动打标签 / 打开所在位置 / 删除）
-function MediaContextMenuBody({ kind, path, scopePaths: externalScope }: { kind: Kind; path: string; scopePaths?: string[] }) {
+function MediaContextMenuBody({
+  kind, path, scopePaths: externalScope, onOpenJav,
+}: {
+  kind: Kind
+  path: string
+  scopePaths?: string[]
+  onOpenJav: (path: string) => void
+}) {
   const {
     rawVideos, imageFoldersData,
     selectedPaths, selectedFolderPaths,
@@ -173,6 +193,22 @@ function MediaContextMenuBody({ kind, path, scopePaths: externalScope }: { kind:
           >
             <Sparkles className="text-purple-400" />
             AI 自动打标签{validScopePaths.length > 1 ? `（${validScopePaths.length} 项）` : ''}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+        </>
+      )}
+
+      {/* JAV 信息：仅视频（番号从文件名识别，后台抓取元数据）；图片文件夹没有该入口 */}
+      {isVideo && (
+        <>
+          <ContextMenuItem
+            onSelect={() => onOpenJav(path)}
+            // 红色点缀：与 JAV 设置页的主题色一致
+            style={{ color: '#fca5a5' }}
+            className="focus:bg-red-500/10"
+          >
+            <Clapperboard className="text-red-400" />
+            JAV 信息
           </ContextMenuItem>
           <ContextMenuSeparator />
         </>

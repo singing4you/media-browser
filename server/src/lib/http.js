@@ -25,8 +25,9 @@ export function coverUrl(filePath) {
   return `/api/thumbnail?path=${encodeURIComponent(filePath)}`;
 }
 
-// DB 记录 → 前端视频项
+// DB 记录 → 前端视频项（jav 为 JAV 元数据缓存；未识别/未抓取时相关字段为空）
 export function buildVideoItem(f) {
+  const jav = f.jav || null;
   return {
     name: f.name,
     path: f.path,
@@ -42,6 +43,15 @@ export function buildVideoItem(f) {
     tags: f.tags || [],
     isFavorite: !!f.is_favorite,
     favoritedAt: f.favorited_at || 0,
+    // JAV 元数据：番号从文件名识别，其余来自抓取缓存
+    javCode: f.jav_code || '',
+    javTitle: jav?.title || '',
+    javActors: jav?.actors || [],
+    javStudio: jav?.studio || '',
+    javSeries: jav?.series || '',
+    javCoverUrl: jav?.coverUrl || '',
+    javReleaseUnix: jav?.releaseUnix || 0,
+    javStatus: jav?.status || '',
   };
 }
 

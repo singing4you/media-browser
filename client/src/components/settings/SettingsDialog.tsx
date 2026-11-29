@@ -1,19 +1,22 @@
 // 设置面板：左侧分类导航 + 右侧内容区（桌面级设置界面）。
 // 界面/播放偏好写 localStorage（useFeedConfig），服务端配置走 /api/settings 持久化；
 // 扫描路径来自启动时读取的 .env 的 MEDIA_PATHS，只读展示（改了要重启后端）。
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   X, Check, Loader2, Trash2, FolderOpen, Expand,
   Settings2, SlidersHorizontal, Monitor, PlayCircle, ScanLine,
-  HardDriveDownload, Sparkles, Tags, RefreshCw,
+  HardDriveDownload, Sparkles, Tags, RefreshCw, Clapperboard, AlertTriangle,
 } from 'lucide-react'
 import { useMediaStore } from '../../lib/MediaContext'
 import { useDialogSize } from '../../lib/useDialogSize'
 import { useBackdropDismiss } from '../../lib/useBackdropDismiss'
-import { fetchSettings, updateSettings, clearTranscodeCache, showInExplorer, testLlmConnection } from '../../api'
+import {
+  fetchSettings, updateSettings, clearTranscodeCache, showInExplorer, testLlmConnection,
+  fetchJavStatus, triggerJavScan, retryJavFailed,
+} from '../../api'
 import { CategoryDialog } from '../feed/CategoryDialog'
-import type { AppSettings, LlmTestResult } from '../../api/types'
+import type { AppSettings, JavStatus, LlmTestResult } from '../../api/types'
 
 // 字节 → 可读文本（缓存占用展示）
 function formatBytes(bytes: number): string {
@@ -104,6 +107,21 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
+// JAV 页统计小方块（数量 + 说明）
+function JavStat({ label, value, tone }: { label: string; value: string | number; tone?: 'ok' | 'warn' | 'bad' }) {
+  const toneCls =
+    tone === 'ok' ? 'text-emerald-300'
+      : tone === 'warn' ? 'text-amber-300'
+        : tone === 'bad' ? 'text-red-300'
+          : 'text-white/85'
+  return (
+    <div className="rounded-lg border border-white/[0.06] bg-black/20 px-3 py-2">
+      <p className={`text-sm font-semibold tabular-nums ${toneCls}`}>{value}</p>
+      <p className="text-[10px] text-white/35 mt-0.5">{label}</p>
+    </div>
+  )
+}
+
 // 盘符根目录（如 D:）在界面上补个反斜杠，避免看起来像半截路径
 const displayPath = (p: string) => (/^[a-zA-Z]:$/.test(p) ? p + '\\' : p)
 
@@ -113,6 +131,7 @@ const NAV_ITEMS = [
   { id: 'library', label: '扫描与媒体库', icon: ScanLine },
   { id: 'cache', label: '转码缓存', icon: HardDriveDownload },
   { id: 'ai', label: 'AI 自动打标签', icon: Sparkles },
+  { id: 'jav', label: 'JAV 元数据', icon: Clapperboard },
 ] as const
 
 type SettingsTab = typeof NAV_ITEMS[number]['id']
@@ -123,6 +142,7 @@ const TAB_META: Record<SettingsTab, { title: string; description: string }> = {
   library: { title: '扫描与媒体库', description: '媒体库索引哪些目录，以及手动同步磁盘。' },
   cache: { title: '转码缓存', description: '浏览器不能直解的视频转码后落盘，避免每次重播都重新转码。' },
   ai: { title: 'AI 自动打标签', description: '配置 OpenAI 兼容接口，按视频路径自动推荐标签。' },
+  jav: { title: 'JAV 元数据', description: '从文件名识别番号，后台限速抓取封面、演员、厂商等信息并自动追加标签。' },
 }
 
 export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -155,6 +175,24 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
   const [llmError, setLlmError] = useState('')
   const [llmSavedTick, setLlmSavedTick] = useState(false)
   const [llmTest, setLlmTest] = useState<LlmTestResult | null>(null)
+  // JAV 元数据：队列状态 / 手动操作 / 抓取间隔输入（状态只在打开设置面板且停在 JAV 页时轮询）
+  const [javStatus, setJavStatus] = useState<JavStatus | null>(null)
+  const [javAction, setJavAction] = useState<'scan' | 'retry' | null>(null)
+  const [javError, setJavError] = useState('')
+  const [javMessage, setJavMessage] = useState('')
+  const [javIntervalInput, setJavIntervalInput] = useState('5')
+
+  // JAV 队列状态：后端不可用时 javStatus 为 null，界面显示读取失败提示
+  const refreshJavStatus = useCallback(() => {
+    fetchJavStatus().then(s => {
+      if (s) {
+        setJavStatus(s)
+        setJavError('')
+      } else {
+        setJavError('读取 JAV 状态失败，请检查后端服务是否正常运行')
+      }
+    })
+  }, [])
 
   // 打开时加载服务端设置
   useEffect(() => {
@@ -170,11 +208,20 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
         setDirInput(s.transcodeCacheDir)
         setLlmBaseUrl(s.llmBaseUrl)
         setLlmModel(s.llmModel)
+        setJavIntervalInput(String(s.javScrapeInterval ?? 5))
       } else {
         setLlmError('读取设置失败，请检查后端服务是否正常运行')
       }
     }).finally(() => setLlmLoading(false))
   }, [open])
+
+  // 打开且停在 JAV 页时每 2 秒刷新队列状态；离开页面 / 关闭弹窗立即清理定时器
+  useEffect(() => {
+    if (!open || tab !== 'jav') return
+    refreshJavStatus()
+    const timer = window.setInterval(refreshJavStatus, 2000)
+    return () => window.clearInterval(timer)
+  }, [open, tab, refreshJavStatus])
 
   if (!open) return null
 
@@ -186,6 +233,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
       const next = await updateSettings(patch)
       setSettings(next)
       setDirInput(next.transcodeCacheDir)
+      setJavIntervalInput(String(next.javScrapeInterval ?? 5))
       setSavedTick(true)
       setTimeout(() => setSavedTick(false), 1500)
     } catch (err) {
@@ -199,6 +247,40 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
     const dir = dirInput.trim()
     if (dir === (settings?.transcodeCacheDir ?? '')) return
     save({ transcodeCacheDir: dir })
+  }
+
+  // 立即识别并排队 / 重试失败：操作后刷新状态（具体数量看状态区）
+  const runJavAction = async (action: 'scan' | 'retry') => {
+    if (javAction) return
+    setJavAction(action)
+    setJavError('')
+    setJavMessage('')
+    try {
+      let result: { success: boolean; retried?: number; status?: JavStatus } | null
+      if (action === 'scan') result = await triggerJavScan()
+      else result = await retryJavFailed()
+      if (!result) throw new Error('请求失败，请确认后端服务正常运行')
+      if (result.status) setJavStatus(result.status)
+      setJavMessage(
+        action === 'scan'
+          ? '已触发识别并排队，后台会按间隔逐个抓取'
+          : `已重新排队 ${result.retried ?? 0} 个失败番号`,
+      )
+      refreshJavStatus()
+    } catch (err) {
+      setJavError(err instanceof Error ? err.message : '操作失败')
+    } finally {
+      setJavAction(null)
+    }
+  }
+
+  // 保存抓取间隔：2-60 秒，非法值回退到边界（与后端校验保持一致）
+  const saveJavInterval = () => {
+    if (!settings) return
+    const raw = Number(javIntervalInput)
+    const interval = Number.isFinite(raw) ? Math.min(60, Math.max(2, Math.round(raw))) : 5
+    setJavIntervalInput(String(interval))
+    if (interval !== settings.javScrapeInterval) save({ javScrapeInterval: interval })
   }
 
   const handleClearCache = async () => {
@@ -593,6 +675,165 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
                     <p className="text-[10px] text-red-400 leading-relaxed">连接失败：{llmTest.error || '未知错误'}</p>
                   ))}
                 </SectionCard>
+              )}
+
+              {tab === 'jav' && (
+                <>
+                  {/* 抓取器未构建：醒目提示（没有 helper 时队列无法运行） */}
+                  {javStatus?.helperAvailable === false && (
+                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-4 py-3 flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-amber-200">抓取器尚未构建，JAV 元数据功能不可用</p>
+                        <p className="text-[10px] text-white/40 mt-1 leading-relaxed break-all">
+                          需要先在项目根目录运行{' '}
+                          <code className="font-mono text-amber-200/90">npm run build:jav-helper</code>
+                          ，生成 server/bin/javprovider.exe 后点下方「立即识别并排队」即可开始抓取。
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  <SectionCard
+                    icon={<Clapperboard className="w-4 h-4" />}
+                    title="抓取队列"
+                    description="从文件名识别番号，后台按设置的间隔逐个抓取（限速，不会并发请求）。"
+                    aside={javStatus ? (
+                      <span className={`px-2 py-0.5 rounded-md border text-[10px] font-medium ${
+                        javStatus.running
+                          ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                          : 'bg-white/[0.06] text-white/45 border-white/10'
+                      }`}>
+                        {javStatus.running ? '队列运行中' : '队列空闲'}
+                      </span>
+                    ) : undefined}
+                  >
+                    {!javStatus && !javError && (
+                      <p className="flex items-center gap-1.5 text-[11px] text-white/30">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        正在读取 JAV 状态…
+                      </p>
+                    )}
+                    {javError && <p className="text-[10px] text-red-400 leading-relaxed">{javError}</p>}
+
+                    {javStatus && (
+                      <>
+                        <div className="grid grid-cols-3 gap-2">
+                          <JavStat
+                            label="已识别视频 / 视频总数"
+                            value={`${javStatus.counts.videosWithCode} / ${javStatus.counts.totalVideos}`}
+                          />
+                          <JavStat label="番号总数" value={javStatus.counts.codes} />
+                          <JavStat label="已抓取 (ok)" value={javStatus.counts.ok} tone="ok" />
+                          <JavStat
+                            label="待抓取"
+                            value={javStatus.counts.pending}
+                            tone={javStatus.counts.pending > 0 ? 'warn' : undefined}
+                          />
+                          <JavStat
+                            label="抓取失败"
+                            value={javStatus.counts.failed}
+                            tone={javStatus.counts.failed > 0 ? 'bad' : undefined}
+                          />
+                          <JavStat label="本次进程（成功 / 失败）" value={`${javStatus.succeeded} / ${javStatus.failed}`} />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/35">
+                          <span>已处理：<span className="text-white/70 tabular-nums">{javStatus.processed}</span></span>
+                          <span>间隔：<span className="text-white/70 tabular-nums">{javStatus.interval}</span> 秒</span>
+                          <span>当前：<span className="text-white/70 font-mono">{javStatus.currentCode || '—'}</span></span>
+                          <span>
+                            最近一次成功：
+                            <span className="text-white/70">
+                              {javStatus.lastOkAt ? new Date(javStatus.lastOkAt).toLocaleString('zh-CN', { hour12: false }) : '—'}
+                            </span>
+                          </span>
+                        </div>
+                        {javStatus.lastError && (
+                          <p className="text-[10px] text-red-400/80 leading-relaxed break-words">最近错误：{javStatus.lastError}</p>
+                        )}
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            onClick={() => void runJavAction('scan')}
+                            disabled={!!javAction}
+                            className={BTN_PRIMARY}
+                          >
+                            {javAction === 'scan'
+                              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              : <Clapperboard className="w-3.5 h-3.5" />}
+                            立即识别并排队
+                          </button>
+                          <button
+                            onClick={() => void runJavAction('retry')}
+                            disabled={!!javAction || javStatus.counts.failed === 0}
+                            className={BTN_SECONDARY}
+                          >
+                            {javAction === 'retry'
+                              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              : <RefreshCw className="w-3.5 h-3.5" />}
+                            重试失败{javStatus.counts.failed > 0 ? `（${javStatus.counts.failed}）` : ''}
+                          </button>
+                        </div>
+                        {javMessage && <p className="text-[10px] text-emerald-400/80 leading-relaxed">{javMessage}</p>}
+                      </>
+                    )}
+                  </SectionCard>
+
+                  <SectionCard
+                    icon={<RefreshCw className="w-4 h-4" />}
+                    title="自动抓取"
+                    description="扫描后自动识别番号并排队；关闭后不再自动处理，可手动点上一栏的「立即识别并排队」。"
+                  >
+                    <SettingRow title="自动抓取元数据" hint="关闭后后台队列不再自动处理新识别的番号">
+                      <Switch
+                        checked={settings?.javAutoScrape ?? true}
+                        disabled={!settings || saving}
+                        onChange={v => save({ javAutoScrape: v })}
+                      />
+                    </SettingRow>
+
+                    <Field
+                      label="抓取间隔（秒）"
+                      hint="2-60 秒，值越大对抓取源越友好；保存时超出范围会回退到边界值。"
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={2}
+                          max={60}
+                          value={javIntervalInput}
+                          onChange={e => setJavIntervalInput(e.target.value)}
+                          onKeyDown={e => { if (e.key === 'Enter') saveJavInterval() }}
+                          disabled={!settings}
+                          className={INPUT_CLS}
+                        />
+                        <button onClick={saveJavInterval} disabled={!settings || saving} className={BTN_SECONDARY}>
+                          {savedTick
+                            ? <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            : <Check className="w-3.5 h-3.5" />}
+                          保存
+                        </button>
+                      </div>
+                      {dirError && <p className="text-[10px] text-red-400 mt-1.5 leading-relaxed">{dirError}</p>}
+                    </Field>
+                  </SectionCard>
+
+                  <SectionCard
+                    icon={<Tags className="w-4 h-4" />}
+                    title="自动标签"
+                    description="抓取成功后按元数据自动给视频追加标签，与现有标签体系共用。"
+                  >
+                    <ul className="space-y-1 text-[11px] text-white/45 leading-relaxed">
+                      <li>· <span className="font-mono text-white/70">JAV</span>：所有识别到番号的视频</li>
+                      <li>· <span className="font-mono text-white/70">{'女优-<演员>'}</span> 与 <span className="font-mono text-white/70">{'厂商-<厂商>'}</span></li>
+                      <li>· <span className="font-mono text-white/70">{'系列-<系列>'}</span> 与 <span className="font-mono text-white/70">{'类型-<类型>'}</span></li>
+                    </ul>
+                    <p className="text-[10px] text-white/25 leading-relaxed">
+                      这些标签会直接出现在视频卡片、右键「打标签」与标签筛选里，不需要额外处理。
+                    </p>
+                  </SectionCard>
+                </>
               )}
             </div>
           </main>

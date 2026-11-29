@@ -62,6 +62,30 @@ db.exec(`
     favorited_at INTEGER DEFAULT 0,
     updated_at INTEGER DEFAULT (strftime('%s', 'now'))
   );
+
+  -- JAV 元数据（按番号缓存；video_files.jav_code 指向这里的 code）
+  -- actors/tags/sample_images 是 JSON 数组字符串；status: pending | ok | failed | skipped
+  CREATE TABLE IF NOT EXISTS jav_metadata (
+    code TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    zh_title TEXT NOT NULL DEFAULT '',
+    studio TEXT NOT NULL DEFAULT '',
+    series TEXT NOT NULL DEFAULT '',
+    release_unix INTEGER NOT NULL DEFAULT 0,
+    duration_min INTEGER NOT NULL DEFAULT 0,
+    actors TEXT NOT NULL DEFAULT '[]',
+    tags TEXT NOT NULL DEFAULT '[]',
+    sample_images TEXT NOT NULL DEFAULT '[]',
+    cover_url TEXT NOT NULL DEFAULT '',
+    is_uncensored INTEGER NOT NULL DEFAULT 0,
+    provider TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    scraped_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_jav_status ON jav_metadata(status);
 `)
 
 // =============================================================================
@@ -85,6 +109,7 @@ export const TABLES = Object.freeze({
   VIDEO_FILES: 'video_files',
   IMAGE_FILES: 'image_files',
   IMAGE_FOLDERS: 'image_folders',
+  JAV_METADATA: 'jav_metadata',
 })
 
 // 收藏字段兼容旧库：新库由 CREATE TABLE 建好，旧库启动时补列（不删/不改已有数据）
@@ -100,3 +125,13 @@ function ensureFavoriteColumns() {
   }
 }
 ensureFavoriteColumns()
+
+// JAV 番号字段兼容旧库：video_files.jav_code 记录从文件名识别出的番号（NULL/'' = 未识别）
+function ensureJavCodeColumn() {
+  const columns = db.prepare(`PRAGMA table_info(${TABLES.VIDEO_FILES})`).all().map(r => r.name)
+  if (!columns.includes('jav_code')) {
+    db.exec(`ALTER TABLE ${TABLES.VIDEO_FILES} ADD COLUMN jav_code TEXT DEFAULT ''`)
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_video_jav_code ON ${TABLES.VIDEO_FILES}(jav_code)`)
+}
+ensureJavCodeColumn()

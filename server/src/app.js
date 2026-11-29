@@ -11,6 +11,7 @@ import tagRoutes from './routes/tags.js';
 import thumbnailRoutes from './routes/thumbnail.js';
 import settingsRoutes from './routes/settings.js';
 import autoTagRoutes from './routes/auto-tag.js';
+import javRoutes from './routes/jav.js';
 
 const app = express();
 
@@ -37,5 +38,6 @@ tagRoutes(app);
 thumbnailRoutes(app);
 settingsRoutes(app);
 autoTagRoutes(app);
+javRoutes(app);
 
 export default app;
