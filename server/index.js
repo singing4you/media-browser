@@ -6,6 +6,7 @@ import { execSync } from 'child_process';
 import config from './src/config.js';
 import app from './src/app.js';
 import { syncWithDatabase } from './src/lib/scanner.js';
+import { ensureJavBossStarted, stopJavBoss } from './src/lib/javboss.js';
 
 // 启动前清理端口占用
 try {
@@ -20,6 +21,8 @@ try {
 
 app.listen(config.port, '0.0.0.0', async () => {
   console.log(`[Server] 运行于 http://0.0.0.0:${config.port}`);
+  // 内置 JavBoss 运行时：后台自动拉起（不阻塞媒体库同步；8655 已有实例则复用）
+  ensureJavBossStarted().catch(err => console.error('[JavBoss] 自动启动失败：', err));
   // 启动后自动同步：文件扫描（元数据提取与封面生成在扫描后后台执行，各自打日志）
   try {
     console.log('[AutoSync] Starting filesystem sync...');
@@ -30,5 +33,14 @@ app.listen(config.port, '0.0.0.0', async () => {
     console.error('[AutoSync] Error:', err);
   }
 });
+
+// 退出时关闭由本进程拉起的 JavBoss（外部启动的实例不动）
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    stopJavBoss();
+    process.exit(0);
+  });
+}
+process.on('exit', () => stopJavBoss());
 
 console.log('[Server] 服务已启动，按 Ctrl+C 停止');

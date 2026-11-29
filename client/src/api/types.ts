@@ -133,3 +133,16 @@ export interface LlmTestResult {
   latencyMs?: number
   error?: string
 }
+
+// 内置 JavBoss 运行时（javboss-runtime/）的状态
+export interface JavBossRuntimeStatus {
+  success?: boolean
+  running: boolean
+  url: string
+  runtimeDir: string
+  exePath: string
+  exeExists: boolean
+  autoStart: boolean
+  spawnedByUs: boolean
+  pid: number | null
+}

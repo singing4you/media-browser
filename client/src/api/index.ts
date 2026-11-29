@@ -17,6 +17,7 @@ import type {
   AutoTagSuggestResponse,
   AutoTagTarget,
   LlmTestResult,
+  JavBossRuntimeStatus,
 } from './types'
 
 // ============ 模块内专用：统一 fetch 包装 ============
@@ -287,4 +288,16 @@ export async function testLlmConnection(): Promise<LlmTestResult> {
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : '网络错误' }
   }
+}
+
+// ============ 内置 JavBoss 运行时 ============
+
+// 查询内置 JavBoss 是否在运行（后端健康检查）
+export function fetchJavBossStatus(): Promise<JavBossRuntimeStatus | null> {
+  return apiGet<JavBossRuntimeStatus | null>('/api/javboss/status', null)
+}
+
+// 手动启动内置 JavBoss（后端会等 healthz 就绪再返回，最长约 30 秒）
+export function startJavBoss(): Promise<JavBossRuntimeStatus | null> {
+  return apiPost<JavBossRuntimeStatus | null>('/api/javboss/start', undefined, null)
 }

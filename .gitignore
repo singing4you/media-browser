@@ -31,6 +31,9 @@ client/coverage/
 # JavBoss 源码副本：screenshot/ 是上游生成/scratch 目录（40MB 的 README 截图），
 # 按 JavBoss 自己的 AGENTS 约定不纳入提交；源码本身都在 javboss/ 里
 javboss/screenshot/
+# 内置 JavBoss 运行时（外部资源）：exe + web/dist + data（约 230MB），不进 git；
+# 由后端启动时自动拉起，换机器可把 JavBoss 安装目录复制过来即可
+javboss-runtime/
 
 # 本地调试 / 运行时产物
 .webbridge-req-*.json

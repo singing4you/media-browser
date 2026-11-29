@@ -56,12 +56,15 @@ Windows 下也可以直接双击 `start_app.bat` 一键启动前后端。
 主页顶部的「视频 / 图片 / JAV」三个页签里，**JAV 页签内嵌 [JavBoss](https://github.com/Solr159/JavBoss) 自己的 Web UI**（推荐流与经典界面都有）：
 
 - `javboss/` 是 JavBoss 源码的**原封不动副本**（从 `C:\Users\Administrator\Desktop\JavBoss-main` 完整搬入），不参与本仓库的构建与启动，只作归档/源码查看用；升级 JavBoss 时整目录替换即可。
+- `javboss-runtime/` 是**内置的 JavBoss 运行时**（从已安装的 `D:\JavBoss` 完整复制过来：`javboss.exe` + `web/dist` + `internal`（mpv/ffmpeg）+ `data`（配置/缓存）+ `config.toml`）。后端启动时会自动拉起它（先探测 `http://127.0.0.1:8655/healthz`，已有 JavBoss 在跑就直接复用），日志写到 `logs/javboss.log`；后端退出时如果 JavBoss 是它拉起的会一起关掉。约 230MB，作为外部资源不纳入 git（`.gitignore` 已忽略），换机器时把 JavBoss 安装目录复制成 `javboss-runtime/` 即可。
+  - 环境变量覆盖：`JAVBOSS_RUNTIME_DIR`（运行时目录）、`JAVBOSS_PORT`（默认 8655）、`JAVBOSS_AUTO_START=0`（关闭自动启动）。
+  - 页签里未连接时也有「启动 JavBoss」按钮（调用后端 `POST /api/javboss/start`），不用去托盘找程序。
 - 页签用 iframe 加载 JavBoss 独立进程的网页（默认 `http://localhost:8655`），**不复制、不改写** JavBoss 的任何页面或接口；目录扫描、JAV 刮削、MPV 播放、登录态都还是 JavBoss 自己的。
-- 使用前先启动 JavBoss（Windows 托盘里的 `javboss.exe`，默认端口 `8655`，默认密码 `admin`）。页签会自动探测：未启动时显示提示与「重新检测 / 在新窗口打开」，之后每 5 秒自动重试，启动后自动加载。
+- 使用前不用手动启动 JavBoss（默认自动启动；默认端口 `8655`，默认密码 `admin`）。页签会自动探测：未启动时显示提示与「启动 JavBoss / 重新检测 / 在新窗口打开」，之后每 5 秒自动重试，启动后自动加载。
 - 切到别的页签再切回 JAV，JavBoss 页面不会重载（浏览位置、登录态保留）。
 - 首次在页签里打开需要登录（JavBoss 自己的登录页）；如果浏览器里已经登录过 `localhost:8655`，会复用同一个 Cookie，无需重复登录。
 - 改了 JavBoss 的 `config.toml` 端口时，在 `client/.env` 里设 `VITE_JAVBOSS_URL=http://localhost:新端口`（或改 `client/src/config.ts` 的默认值）即可。
-- **播放器控制条补丁**：`javboss-player-patch/` 里放了一个**不改 JavBoss 源码**的补丁（CSS + JS），让 JavBoss 网页播放器的底部控制条/进度条**只有鼠标移到播放器底部时才显示，按快捷键不会唤出**。已应用到当前安装的 `D:\JavBoss\web\dist`（部署脚本 `apply.ps1` 会备份原 `index.html`）；升级 / 重装 JavBoss 后重新执行一次脚本即可，回滚用 `-Revert`。仓库里的 `javboss/` 源码仍是原封不动的上游副本，补丁只作用于构建产物目录。
+- **播放器控制条补丁**：`javboss-player-patch/` 里放了一个**不改 JavBoss 源码**的补丁（CSS + JS），让 JavBoss 网页播放器的底部控制条/进度条**只有鼠标移到播放器底部时才显示，按快捷键不会唤出**。已应用到当前安装的 `D:\JavBoss\web\dist` 以及随项目内置的 `javboss-runtime/web/dist`（部署脚本 `apply.ps1` 会备份原 `index.html`）；升级 / 重装 JavBoss 后重新执行一次脚本即可，回滚用 `-Revert`。仓库里的 `javboss/` 源码仍是原封不动的上游副本，补丁只作用于构建产物目录。
 
 ![JAV 页签](docs/jav-tab/jav-tab.png)
 ![JavBoss 未启动时的提示](docs/jav-tab/jav-offline.png)

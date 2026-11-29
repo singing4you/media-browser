@@ -4,8 +4,9 @@
 // 用 fixed 覆盖层而不是页内普通节点：切换 Tab 时本组件保持挂载（JavBoss 内的浏览位置/登录态不丢），
 // 其余 Tab 的页面照常渲染，只是被覆盖层盖住时隐藏滚动。
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, RefreshCw, WifiOff } from 'lucide-react'
+import { ExternalLink, Power, RefreshCw, WifiOff } from 'lucide-react'
 import { JAVBOSS_URL } from '../../config'
+import { startJavBoss } from '../../api'
 import { Spinner } from '../home/Spinner'
 
 type ProbeState = 'idle' | 'probing' | 'online' | 'offline'
@@ -16,6 +17,8 @@ export function JavBossPanel({ active }: { active: boolean }) {
   const [probe, setProbe] = useState<ProbeState>('idle')
   const [loaded, setLoaded] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  // 点击「启动 JavBoss」后等后端把内置运行时拉起来（后端会等到 healthz 就绪再返回）
+  const [startingJavBoss, setStartingJavBoss] = useState(false)
   // JavBoss 从「离线」恢复成「在线」后，iframe 还停在浏览器的错误页，需要 remount 才会重新加载
   const wasOffline = useRef(false)
 
@@ -51,12 +54,12 @@ export function JavBossPanel({ active }: { active: boolean }) {
     if (mounted && probe === 'idle') check()
   }, [mounted, probe, check])
 
-  // 离线时每 5 秒自动重试：用户去启动 JavBoss 后无需手动刷新
+  // 定时探测：离线时 5 秒重试（启动后自动加载），在线时也每 5 秒复查（JavBoss 崩了能及时回到提示层）
   useEffect(() => {
-    if (!active || probe !== 'offline') return
+    if (!active) return
     const timer = window.setInterval(check, 5000)
     return () => window.clearInterval(timer)
-  }, [active, probe, check])
+  }, [active, check])
 
   // JAV 页签盖住视口时锁住页面滚动，避免底下的媒体库跟着滚
   useEffect(() => {
@@ -67,6 +70,20 @@ export function JavBossPanel({ active }: { active: boolean }) {
   }, [active])
 
   if (!mounted) return null
+
+  // 手动启动内置 JavBoss：后端会把 javboss-runtime/javboss.exe 拉起来并等它就绪
+  const handleStartJavBoss = async () => {
+    setStartingJavBoss(true)
+    try {
+      const status = await startJavBoss()
+      if (status?.running) {
+        wasOffline.current = true // 让 check() 在线后 remount iframe，离开浏览器错误页
+        await check()
+      }
+    } finally {
+      setStartingJavBoss(false)
+    }
+  }
 
   const offline = probe === 'offline'
   const showLoading = !offline && !loaded
@@ -96,10 +113,19 @@ export function JavBossPanel({ active }: { active: boolean }) {
             <WifiOff className="mx-auto mb-3 h-8 w-8 text-white/35" />
             <h3 className="text-base font-semibold">JavBoss 未连接</h3>
             <p className="mt-2 text-xs leading-relaxed text-white/45">
-              这个页签内嵌的是 JavBoss 自己的 Web UI（{JAVBOSS_URL}）。请先启动 JavBoss
-              （Windows 托盘里的 javboss.exe，默认端口 8655），启动后这里会自动加载。
+              这个页签内嵌的是 JavBoss 自己的 Web UI（{JAVBOSS_URL}）。
+              MediaTube 默认会自动启动项目内置的 JavBoss（javboss-runtime/，端口 8655）；
+              如果它还没起来，可以手动启动，或稍等自动重试。
             </p>
-            <div className="mt-4 flex items-center justify-center gap-2">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                onClick={handleStartJavBoss}
+                disabled={startingJavBoss}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-500 disabled:opacity-60"
+              >
+                {startingJavBoss ? <Spinner /> : <Power className="h-3.5 w-3.5" />}
+                启动 JavBoss
+              </button>
               <button
                 onClick={check}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/15"
@@ -111,7 +137,7 @@ export function JavBossPanel({ active }: { active: boolean }) {
                 href={JAVBOSS_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-500"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/15"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 在新窗口打开
