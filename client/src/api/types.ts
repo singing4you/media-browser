@@ -16,17 +16,6 @@ export interface MediaFile {
   // 收藏（视频列表用）：后端列表项一定带，旧接口可缺省
   isFavorite?: boolean
   favoritedAt?: number
-  // JAV 元数据：番号从文件名识别，其余来自后台抓取缓存（未识别 / 未抓取时为空）
-  javCode?: string
-  javTitle?: string
-  javActors?: string[]
-  javStudio?: string
-  javSeries?: string
-  javCoverUrl?: string
-  // 发行时间（秒级时间戳）
-  javReleaseUnix?: number
-  // 抓取状态：pending / ok / failed / skipped；未识别番号时为空
-  javStatus?: string
 }
 
 export interface VideoListResponse {
@@ -89,9 +78,6 @@ export interface AppSettings {
   llmBaseUrl: string
   llmModel: string
   llmApiKeySet: boolean
-  // JAV 元数据：扫描后是否自动后台抓取，以及抓取间隔（秒，2-60）
-  javAutoScrape: boolean
-  javScrapeInterval: number
   effectiveTranscodeCacheDir: string
   // 扫描根目录（只读）：来自启动时读取的 .env 的 MEDIA_PATHS，改了要重启后端
   mediaPaths: string[]
@@ -146,68 +132,4 @@ export interface LlmTestResult {
   model?: string
   latencyMs?: number
   error?: string
-}
-
-// ============ JAV 元数据 ============
-
-// 单个番号的抓取结果（GET /api/jav/info 的 jav 字段；未抓取过时为 null）
-export interface JavInfo {
-  code: string
-  title: string
-  zhTitle: string
-  studio: string
-  series: string
-  // 发行时间（秒级时间戳）
-  releaseUnix: number
-  durationMin: number
-  actors: string[]
-  tags: string[]
-  sampleImages: { thumbnail_url: string; detail_url: string }[]
-  coverUrl: string
-  isUncensored: boolean
-  provider: string
-  status: 'pending' | 'ok' | 'failed' | 'skipped' | string
-  attempts: number
-  error: string
-  scrapedAt: number
-  updatedAt: number
-}
-
-// 抓取队列 / 统计状态（GET /api/jav/status）
-export interface JavStatus {
-  success: boolean
-  // 抓取器（server/bin/javprovider.exe）是否已构建可用
-  helperAvailable: boolean
-  // 是否开启「扫描后自动抓取」
-  enabled: boolean
-  // 抓取间隔（秒）
-  interval: number
-  running: boolean
-  currentCode: string | null
-  processed: number
-  succeeded: number
-  failed: number
-  lastError: string
-  // 最近一次成功抓取时间（毫秒时间戳；0 = 还没有成功过）
-  lastOkAt: number
-  counts: {
-    codes: number
-    pending: number
-    ok: number
-    failed: number
-    skipped: number
-    totalVideos: number
-    videosWithCode: number
-    videosWithoutCode: number
-  }
-}
-
-// 单个视频的 JAV 元数据（GET /api/jav/info）
-export interface JavInfoResponse {
-  success: boolean
-  path: string
-  name: string
-  // 从文件名识别出的番号（空字符串 = 未识别）
-  code: string
-  jav: JavInfo | null
 }

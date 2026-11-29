@@ -12,7 +12,6 @@
 ## 快速开始
 
 环境要求：**Node.js ≥ 20**（推荐 22+）；可选安装 **ffmpeg / ffprobe**（用于视频缩略图、预览帧、元数据提取，缺失时这些功能自动降级，不影响浏览）。
-想要 JAV 元数据自动抓取（识别番号 / 拉取信息 / 自动打标签）还需要 **Go ≥ 1.25**（只用于把 `javboss/` 里的抓取器编译成本地 helper，见下文「JAV 元数据」）。
 
 ```bash
 # 1. 安装依赖（npm workspaces，根目录一次装完前后端）
@@ -20,13 +19,10 @@ npm install
 
 # 2. 配置媒体目录：编辑 server/.env（见下文）
 
-# 3. 编译 JAV 抓取器（可选；需要 Go ≥ 1.25，产物 server/bin/javprovider.exe 不进 git）
-npm run build:jav-helper
-
-# 4. 启动后端（:3002）
+# 3. 启动后端（:3002）
 npm run server
 
-# 5. 启动前端（:5173），浏览器打开 http://localhost:5173
+# 4. 启动前端（:5173），浏览器打开 http://localhost:5173
 npm run client
 ```
 
@@ -69,21 +65,6 @@ Windows 下也可以直接双击 `start_app.bat` 一键启动前后端。
 
 ![JAV 页签](docs/jav-tab/jav-tab.png)
 ![JavBoss 未启动时的提示](docs/jav-tab/jav-offline.png)
-
-
-## JAV 元数据（自动识别番号 / 抓取信息 / 自动打标签）
-
-MediaTube 不需要 JavBoss 在运行也能做 JAV 归类：扫描媒体库后，会从**文件名识别番号**，再用 JavBoss 的抓取器（编译器 helper）去 JavBus 等站点拉取信息，存进自己的数据库并自动打标签。
-
-- **番号识别**：沿用 JavBoss 的规则（`javboss/internal/util/jav_util.go` 的移植版），支持 `MIDV-232`、`SSNI-142-U`、`FC2-PPV-1234567`、无码番号等写法；识别结果写到 `video_files.jav_code`。
-- **抓取器**：`npm run build:jav-helper` 从 `javboss/` 源码编译出 `server/bin/javprovider.exe`（未改动 javboss 源码）；不需要单独配置代理——helper 会自动读取 Windows 系统代理（Clash / v2ray 等）。helper 不存在时 JAV 功能自动禁用并打日志，不影响媒体库。
-- **抓取内容**：标题、演员、厂商、系列、发行日期、时长、类型标签、封面 URL、样例图 URL、是否无码、数据源。按番号缓存在 `jav_metadata` 表（多部视频共用一个番号）。
-- **自动打标签**：抓取成功后给该番号下所有视频追加层级标签（`JAV`、`女优-深田えいみ`、`厂商-MOODYZ DIVA`、`系列-...`、`类型-...`），直接复用现有的标签筛选 / 搜索 / 收藏体系，不会覆盖你手动加的标签。
-- **自动排队**：启动或手动扫描（`POST /api/scan`）后自动识别新视频并排队抓取；后台单并发、按「抓取间隔」限速（默认 5 秒），失败记录到 `jav_metadata.error`，可在设置里重试。
-- **设置面板**：「设置 → JAV 元数据」可以看进度（已识别 / 已抓取 / 待抓取 / 失败 / 当前番号）、开关自动抓取、调抓取间隔、立即识别排队、重试失败。
-- **单个视频**：视频卡片右键 →「JAV 信息」查看封面 / 标题 / 演员 / 厂商 / 系列 / 发行日期，也可以单独「重新拉取」。
-- **接口**：`GET /api/jav/status`、`POST /api/jav/scan`、`POST /api/jav/retry`、`POST /api/jav/rescrape`、`GET /api/jav/info?path=`；设置项 `javAutoScrape` / `javScrapeInterval` 走 `PUT /api/settings`。
-- **注意**：首次全库抓取会持续一段时间（每个番号间隔数秒），站点风控下少量失败属正常，设置里点「重试失败」即可；不想自动抓取可在设置里关掉。
 
 
 ## 配置（server/.env）

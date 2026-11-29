@@ -20,15 +20,9 @@
   - 进度条悬浮帧预览走 `/api/frame`；快捷键统一在 overlay 的 document keydown 处理（JavBoss 默认键位 + ↑/↓ 切歌 + Esc），video.js 自身 hotkeys 关闭（`userActions: { hotkeys: false }`），避免双处理
   - 转码模式对 `player.duration/currentTime/buffered/scrubbing` 做了覆盖，把相对转码流映射成原视频的绝对时间轴；seek 时换 `?t=` 重新拉流转码流；拖拽期间只更新显示、松手才换流
   - video.js 体积较大：`FeedWatchOverlay` 用 `React.lazy` 按需加载 `BossVideoJsPlayer`（首屏 bundle 不变）；旧的 `components/VideoPlayer.tsx` 只给经典界面 Watch 页/经典网格用（冻结维护），不要再往它加新功能
-- JAV 元数据（**不依赖 JavBoss 进程**）：`video_files.jav_code`（扫描时用 `lib/jav.js` 的 `extractJavCodes`（移植自 `javboss/internal/util/jav_util.go`）从文件名识别番号）+ `jav_metadata` 表（按番号缓存抓取结果，`actors/tags/sample_images` 为 JSON 字符串；`status` = pending/ok/failed/skipped）
-  - 抓取器：`server/bin/javprovider(.exe)`，由 `npm run build:jav-helper` 从 `javboss/cmd/javprovider` 源码编译（不改 `javboss/`；产物在 `[Bb]in/` 忽略规则内、不进 git；helper 自动读取 Windows 系统代理）。helper 缺失时 JAV 功能自动禁用并打日志，不影响媒体库
-  - 队列：`lib/jav.js` 单并发 + 限速（`settings.javAutoScrape` / `settings.javScrapeInterval`，2–60 秒），启动与 `POST /api/scan` 后自动 `enqueueUnscrapedVideos()`；失败写 `attempts/error`，设置面板可重试
-  - 自动标签：抓取成功后给该番号下所有视频**追加**层级标签（`JAV`、`女优-`、`厂商-`、`系列-`、`类型-`），用 `mutateTags` 去重、不覆盖手标；标签体系仍走现有 `video_files.tags`
-  - 接口：`routes/jav.js`（`GET /api/jav/status`、`POST /api/jav/scan|retry|rescrape`、`GET /api/jav/info?path=`）；前端设置面板「JAV 元数据」页 + 视频右键「JAV 信息」弹窗（`components/jav/JavInfoDialog.tsx`）
 - 后端数据库为 `server/data/media.db`（better-sqlite3，WAL 模式）
 - 数据模型（3 张表）：`video_files`（视频）、`image_files`（图片，含 dir_path）、`image_folders`（文件夹元数据）。
   标签是记录在行的 JSON 数组，元素为字符串（仅一级标签，无层级前缀匹配）。`video_files` 与 `image_folders` 各含收藏字段 `is_favorite`（0/1）与 `favorited_at`（秒级时间戳，0=未收藏）——收藏粒度是「视频文件 / 图片文件夹」，单张图片不单独收藏
-  - 另有 `jav_metadata`（JAV 元数据缓存，`code` 主键；`actors/tags/sample_images` 是 JSON 字符串，`cover_url`、`provider`、`status`、`attempts`、`error` 等；`video_files.jav_code` 指向它，多个视频可共用同一番号）。JAV 标签仍写在 `video_files.tags` 里，没有第二套标签表
 - `db/` 分层：`database.js`（连接/schema/事务/基础查询）→ `helpers.js`（通用行 CRUD + 按表参数化的标签操作）→ `videos.js`/`images.js`（领域薄封装）；桶文件 `index.js` 只导出领域函数和 `runTransaction`
 - 视频播放两条路：`/api/stream` 原样 `sendFile`（浏览器能直解的编码）；不能直解的（HEVC、10-bit H.264、MPEG-2 等）走 `/api/stream/transcode`——spawn ffmpeg 边转边播（H.264 8-bit + AAC 的 fmp4 管道流，`?t=` 定位起始秒，客户端断开必须杀进程），判定依据是 `/api/stream/info`（ffprobe 探测 + `isBrowserPlayable` 白名单，结果按 mtime+size 做内存缓存）
   - 转码落盘缓存（默认开启）：`t=0` 的完整转码边播边写 `缓存目录/{路径hash}-{mtimeMs}-{size}.mp4`（临时文件 + 原子 rename；写流 finish 与进程退出码两个事件都到齐才结算）；命中缓存后 `t=0` 直接 `sendFile`（Range/206），`t>0` 从缓存 stream copy 切片（不重编码）。缓存统计/清量在 `media.js` 尾部，源文件 mtime/size 变化后旧版本由 `pruneStaleTranscodes` 清理

@@ -1,6 +1,5 @@
 import { TABLES, runTransaction } from './database.js'
 import { getRows, getRow, insertRow, updateRow, deleteRow, mutateTags, parseTags, getTags, renameTag, deleteTag } from './helpers.js'
-import { getJavByCodes } from './jav.js'
 
 // 视频增删改查
 export const createVideo = (file) => insertRow(TABLES.VIDEO_FILES, { name: file.name, path: file.path, size: file.size || 0 })
@@ -35,14 +34,7 @@ export const setVideoFavorites = (paths, favorite) => {
 
 export const deleteVideo = (filePath) => deleteRow(TABLES.VIDEO_FILES, { path: filePath })
 
-// 视频列表：附带 JAV 元数据（按 jav_code 批量查询缓存表，避免逐行查库）
-export const getVideos = (options) => {
-  const rows = getRows(TABLES.VIDEO_FILES, options).map(parseTags)
-  const codes = [...new Set(rows.map(row => row.jav_code).filter(Boolean))]
-  if (codes.length === 0) return rows.map(row => ({ ...row, jav: null }))
-  const javMap = getJavByCodes(codes)
-  return rows.map(row => ({ ...row, jav: row.jav_code ? javMap.get(row.jav_code) || null : null }))
-}
+export const getVideos = (options) => getRows(TABLES.VIDEO_FILES, options).map(parseTags)
 
 export const getVideoByPath = (filePath) => parseTags(getRow(TABLES.VIDEO_FILES, { path: filePath }))
 

@@ -13,8 +13,7 @@
     "dev:server": "nodemon server/index.js",
     "client": "npm run dev --workspace client",
     "dev": "node scripts/dev.js",
-    "build:client": "npm run build --workspace client",
-    "build:jav-helper": "node scripts/build-jav-helper.mjs"
+    "build:client": "npm run build --workspace client"
   },
   "dependencies": {
     "cors": "^2.8.5",

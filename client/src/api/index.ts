@@ -17,8 +17,6 @@ import type {
   AutoTagSuggestResponse,
   AutoTagTarget,
   LlmTestResult,
-  JavStatus,
-  JavInfoResponse,
 } from './types'
 
 // ============ 模块内专用：统一 fetch 包装 ============
@@ -97,7 +95,7 @@ export function fetchSettings(): Promise<AppSettings | null> {
 
 // 更新设置；服务端校验失败时抛错（带服务端返回的错误信息），由调用方展示
 // llmApiKey：字段省略 = 保持原 Key；传 '' = 清除
-export async function updateSettings(patch: Partial<Pick<AppSettings, 'transcodeCacheEnabled' | 'transcodeCacheDir' | 'savePlaybackProgress' | 'autoTranscode' | 'llmBaseUrl' | 'llmModel' | 'javAutoScrape' | 'javScrapeInterval'>> & { llmApiKey?: string }): Promise<AppSettings> {
+export async function updateSettings(patch: Partial<Pick<AppSettings, 'transcodeCacheEnabled' | 'transcodeCacheDir' | 'savePlaybackProgress' | 'autoTranscode' | 'llmBaseUrl' | 'llmModel'>> & { llmApiKey?: string }): Promise<AppSettings> {
   const res = await fetch(`${API_BASE}/api/settings`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -289,31 +287,4 @@ export async function testLlmConnection(): Promise<LlmTestResult> {
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : '网络错误' }
   }
-}
-
-// ============ JAV 元数据 ============
-
-// 抓取队列 / 统计状态；后端不可用时返回 null（界面显示读取失败）
-export function fetchJavStatus(): Promise<JavStatus | null> {
-  return apiGet<JavStatus | null>('/api/jav/status', null)
-}
-
-// 立即识别文件名里的番号并重新排队（扫描后后端也会自动做一次）
-export function triggerJavScan(): Promise<{ success: boolean; status?: JavStatus } | null> {
-  return apiPost<{ success: boolean; status?: JavStatus } | null>('/api/jav/scan', undefined, null)
-}
-
-// 重置所有失败番号并重新排队
-export function retryJavFailed(): Promise<{ success: boolean; retried?: number; status?: JavStatus } | null> {
-  return apiPost<{ success: boolean; retried?: number; status?: JavStatus } | null>('/api/jav/retry', undefined, null)
-}
-
-// 单个视频的 JAV 元数据（右键「JAV 信息」弹窗）；未识别番号时 code 为空、jav 为 null
-export function fetchJavInfo(path: string): Promise<JavInfoResponse | null> {
-  return apiGet<JavInfoResponse | null>(`/api/jav/info?path=${encodeURIComponent(path)}`, null)
-}
-
-// 重新抓取某个视频的番号（未识别出番号时后端 success=true 但 queued=false，这里按失败处理）
-export function rescrapeJav(path: string): Promise<boolean> {
-  return apiSend('/api/jav/rescrape', post({ path }))
 }

@@ -23,9 +23,6 @@ const DEFAULTS = {
   llmModel: '',
   // API Key 只保存在服务端（settings.json），任何接口都不下发明文，只返回是否已配置
   llmApiKey: '',
-  // JAV 元数据：扫描后自动后台抓取并打标签；抓取间隔（秒，2-60）
-  javAutoScrape: true,
-  javScrapeInterval: 5,
 }
 
 // -----------------------------------------------------------------------------
@@ -49,11 +46,6 @@ function sanitize(raw) {
     if (raw.llmBaseUrl !== undefined) out.llmBaseUrl = String(raw.llmBaseUrl ?? '').trim()
     if (raw.llmModel !== undefined) out.llmModel = String(raw.llmModel ?? '').trim()
     if (raw.llmApiKey !== undefined) out.llmApiKey = String(raw.llmApiKey ?? '').trim()
-    if (typeof raw.javAutoScrape === 'boolean') out.javAutoScrape = raw.javAutoScrape
-    if (raw.javScrapeInterval !== undefined) {
-      const interval = Number(raw.javScrapeInterval)
-      if (Number.isFinite(interval)) out.javScrapeInterval = Math.min(60, Math.max(2, interval))
-    }
   }
   return out
 }
@@ -122,15 +114,6 @@ export function updateSettings(patch) {
   if ('llmApiKey' in patch) {
     // PUT 里没有该字段 = 保持原 Key；传 '' = 清除
     next.llmApiKey = String(patch.llmApiKey ?? '').trim()
-  }
-  if ('javAutoScrape' in patch) {
-    if (typeof patch.javAutoScrape !== 'boolean') throw new Error('javAutoScrape 必须是布尔值')
-    next.javAutoScrape = patch.javAutoScrape
-  }
-  if ('javScrapeInterval' in patch) {
-    const interval = Number(patch.javScrapeInterval)
-    if (!Number.isFinite(interval)) throw new Error('javScrapeInterval 必须是数字（秒）')
-    next.javScrapeInterval = Math.min(60, Math.max(2, interval))
   }
   persist(next)
   return { ...next }
