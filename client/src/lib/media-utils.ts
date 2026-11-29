@@ -20,6 +20,16 @@ export function stableHash(key: string): number {
   return Math.abs(key.split('').reduce((a, b) => ((a << 5) - a + b.charCodeAt(0)) | 0, 0))
 }
 
+// 搜索词归一化：去首尾空白/引号、全角空格转半角、反斜杠转斜杠（Windows 路径可直接粘贴搜索）、统一小写
+export function normalizeSearchQuery(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
+    .replace(/\u3000/g, ' ')
+    .replace(/\\/g, '/')
+    .toLowerCase()
+}
+
 // 相对时间：刚刚 / N分钟前 / N小时前 / N天前 ...
 export function formatRelativeTime(date: Date): string {
   const diff = Date.now() - date.getTime()
@@ -50,13 +60,19 @@ export function formatDuration(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
-// 后端返回的相对 URL 补全为绝对地址
-export function toAbsoluteUrl(url: string): string {
-  if (url.startsWith('http')) return url
-  return `${window.location.origin}${url}`
+// 文件路径 → 所在目录
+export function getDirPath(path: string): string {
+  const parts = normalizePath(path).split('/')
+  parts.pop()
+  return parts.join('/')
 }
 
-// 网格卡片缩略图。size=400：卡片尺寸；服务端按宽度缓存（小图不放大，仅重压缩）
+// 后端返回的相对 URL 补全为绝对地址
+export function toAbsoluteApiUrl(url: string): string {
+  if (url.startsWith('http')) return url
+  return `${API_BASE}${url}`
+}
+
 // 网格卡片缩略图。size=400：卡片尺寸；服务端按「路径+宽度」缓存缩略图。
 // v=mtime 仅用于文件变更后刷新浏览器缓存
 export function getThumbnailUrl(file: { path: string; mtime?: number }): string {
@@ -73,7 +89,7 @@ export function getCompressedImageUrl(file: { path: string; mtime?: number; url?
     const v = file.mtime ? `&v=${file.mtime}` : ''
     return `${API_BASE}/api/thumbnail?path=${encodeURIComponent(file.path)}&size=${size}${v}`
   }
-  if (file.url) return toAbsoluteUrl(file.url)
+  if (file.url) return toAbsoluteApiUrl(file.url)
   return ''
 }
 
@@ -81,7 +97,12 @@ export function getCompressedImageUrl(file: { path: string; mtime?: number; url?
 export function getStreamUrl(file: { path: string; url?: string }): string {
   if (file.url) {
     if (file.url.startsWith('http')) return file.url
-    if (file.url.startsWith('/')) return toAbsoluteUrl(file.url)
+    if (file.url.startsWith('/')) return toAbsoluteApiUrl(file.url)
   }
   return `${API_BASE}/api/stream?path=${encodeURIComponent(file.path)}`
+}
+
+// 转码流地址：t 为起始秒（ffmpeg 边转边播，用于浏览器不能直解的视频）
+export function getTranscodeUrl(path: string, t: number): string {
+  return `${API_BASE}/api/stream/transcode?path=${encodeURIComponent(path)}&t=${Math.floor(t)}`
 }

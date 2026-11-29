@@ -15,9 +15,7 @@ const SORT_OPTIONS: { mode: SortMode; label: string }[] = [
   { mode: 'date', label: '时间' },
 ]
 
-const MIN_COUNT_OPTIONS = [0, 3, 5, 10, 20]
-
-// 工具条右侧下拉共用样式（排序 / 目录数量过滤）
+// 工具条右侧排序下拉样式（目录数量过滤已迁到图库 ImageGallery）
 const selectClass = 'shrink-0 text-xs bg-white/[0.07] text-white/70 rounded-lg pl-3 pr-8 py-1.5 outline-none border border-transparent hover:bg-white/[0.14] focus:border-blue-500/40 appearance-none cursor-pointer transition-colors'
 const selectStyle = {
   colorScheme: 'dark',
@@ -29,7 +27,7 @@ const selectStyle = {
 
 // 顶部工具条：标签 chips（点击过滤 / 右键重命名、删除）+ 排序下拉（视频 Tab）
 export function MediaToolbar() {
-  const { currentTab, sortMode, setSortMode, tagFilters, toggleTagFilter, clearTagFilters, allUsedTags, deleteTagByName, renameTagByName, minImageCountFilter, setMinImageCountFilter } = useMediaStore()
+  const { currentTab, sortMode, setSortMode, tagFilters, toggleTagFilter, clearTagFilters, allUsedTags, deleteTagByName, renameTagByName } = useMediaStore()
   const [renamingTag, setRenamingTag] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const renameInputRef = useRef<HTMLInputElement>(null)
@@ -116,20 +114,6 @@ export function MediaToolbar() {
           </select>
         )}
 
-        {/* 目录最少图片数过滤（仅图片 Tab） */}
-        {currentTab === 'images' && (
-          <select
-            value={minImageCountFilter}
-            onChange={e => setMinImageCountFilter(Number(e.target.value))}
-            className={selectClass}
-            style={selectStyle}
-            title="只显示图片数量不少于该值的目录"
-          >
-            {MIN_COUNT_OPTIONS.map(n => (
-              <option key={n} value={n}>{n === 0 ? '全部目录' : `≥${n} 张`}</option>
-            ))}
-          </select>
-        )}
       </div>
     </div>
   )

@@ -4,16 +4,29 @@ import {
   SkipBack, SkipForward, Loader2, AlertCircle, RotateCw, ExternalLink
 } from 'lucide-react';
 import { API_BASE } from '../config';
-import { openFile } from '../api';
+import { openFile, getStreamInfo, type StreamInfo } from '../api';
+import { formatDuration, getTranscodeUrl } from '../lib/media-utils';
 
 interface VideoPlayerProps {
   src: string;
   poster?: string | null;
   onEnded?: () => void;
   videoPath?: string;
+  // 挂载后自动播放（用于推荐流全屏播放层，由用户点击触发、浏览器允许有声自动播放）
+  autoPlay?: boolean;
+  // 禁用自带全屏按钮 / F 键 / 双击全屏（推荐流全屏播放层整体已是全屏，避免嵌套冲突）
+  disableFullscreen?: boolean;
+  // 撑满父容器（替代固定 16:9）：全屏播放层里竖屏视频按屏幕高度放最大，不再局限于 16:9 小盒
+  fill?: boolean;
+  // 起始播放秒数：从卡片悬停预览 / 主推播放器带进度的「接着播」
+  startTime?: number;
+  // 播放进度回调（绝对时间，秒；转码模式已含 ?t= 偏移）：用于全屏层关闭时回传进度
+  onProgress?: (absTime: number) => void;
+  // 浏览器不能直解的视频是否自动走实时转码；false（默认）时提示用系统默认播放器打开
+  autoTranscode?: boolean;
 }
 
-export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPlayerProps) {
+export default function VideoPlayer({ src, poster, onEnded, videoPath, autoPlay = false, disableFullscreen = false, fill = false, startTime = 0, onProgress, autoTranscode = false }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -22,7 +35,7 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [currentTime, setCurrentTime] = useState(0);
+  const [currentTime, setCurrentTime] = useState(startTime);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
@@ -34,15 +47,41 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
   const [isDragging, setIsDragging] = useState(false);
   // 进度条悬浮预览：帧图 + 对应时间点
   const [hoverPreview, setHoverPreview] = useState<{ x: number; time: number } | null>(null);
+  // 转码模式：浏览器不能直解的视频走 /api/stream/transcode（ffmpeg 边转边播）
+  const [streamInfo, setStreamInfo] = useState<StreamInfo | null>(null);
+  const [transcodeOffset, setTranscodeOffset] = useState(Math.floor(startTime)); // 当前转码流起始秒
+  const [transcodeBlocked, setTranscodeBlocked] = useState(false); // 关闭自动转码时，对需要转码的视频进行拦截
+  const resumePlayRef = useRef(false); // 转码 seek 重载前是否在播放（用于重载后续播）
+  const startAppliedRef = useRef(false); // startTime 只应用一次（转码模式由 transcodeOffset 体现，不 seek）
+  const userOverrideRef = useRef(false); // 用户本次播放手动选择「仍要转码」
+  const transcodeMode = !!streamInfo?.needsTranscode && !transcodeBlocked;
 
-  const formatTime = (seconds: number) => {
-    if (!isFinite(seconds) || isNaN(seconds)) return '0:00';
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
+  // 挂载 / 视频切换时探测编码；失败按可直解处理（api 层已回退 needsTranscode: false）
+  // 首次挂载保留 startTime 对应的 transcodeOffset，只有 videoPath 变化才清零
+  const prevVideoPathRef = useRef(videoPath);
+  useEffect(() => {
+    setStreamInfo(null);
+    setTranscodeBlocked(false);
+    userOverrideRef.current = false;
+    if (prevVideoPathRef.current !== videoPath) {
+      prevVideoPathRef.current = videoPath;
+      setTranscodeOffset(0);
+    }
+    if (!videoPath) return;
+    let cancelled = false;
+    getStreamInfo(videoPath).then(info => { if (!cancelled) setStreamInfo(info); });
+    return () => { cancelled = true; };
+  }, [videoPath]);
+
+  // 关闭自动转码且当前视频需要转码时，弹出 fallback 让用户选择系统播放器或手动转码
+  useEffect(() => {
+    if (!streamInfo) return
+    if (streamInfo.needsTranscode && !autoTranscode && !userOverrideRef.current) {
+      setTranscodeBlocked(true)
+    } else {
+      setTranscodeBlocked(false)
+    }
+  }, [streamInfo, autoTranscode])
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
@@ -64,8 +103,16 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
   const seek = useCallback((time: number) => {
     const v = videoRef.current;
     if (!v) return;
-    v.currentTime = Math.max(0, Math.min(duration || 0, time));
-  }, [duration]);
+    const clamped = Math.max(0, Math.min(duration || 0, time));
+    if (transcodeMode) {
+      // 转码模式：换一个起始秒的转码流（src 变化触发自动重载），记录播放状态以便续播
+      resumePlayRef.current = !v.paused && !v.ended;
+      setCurrentTime(clamped);
+      setTranscodeOffset(clamped);
+    } else {
+      v.currentTime = clamped;
+    }
+  }, [duration, transcodeMode]);
 
   const changeVolume = useCallback((vol: number) => {
     const v = videoRef.current;
@@ -79,13 +126,13 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
   }, []);
 
   const toggleFullscreen = useCallback(() => {
-    if (!containerRef.current) return;
+    if (disableFullscreen || !containerRef.current) return;
     if (document.fullscreenElement) {
       document.exitFullscreen();
     } else {
       containerRef.current.requestFullscreen();
     }
-  }, []);
+  }, [disableFullscreen]);
 
   const retry = useCallback(() => {
     setError(null);
@@ -142,6 +189,8 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
 
       const v = videoRef.current
       if (!v) return
+      // 转码模式下 v.currentTime 是相对转码流起点的，显示时间要加 offset
+      const cur = transcodeMode ? transcodeOffset + v.currentTime : v.currentTime
       switch (e.key) {
         case ' ':
         case 'k':
@@ -150,11 +199,11 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
           break
         case 'ArrowLeft':
           e.preventDefault()
-          seek(v.currentTime - 5)
+          seek(cur - 5)
           break
         case 'ArrowRight':
           e.preventDefault()
-          seek(v.currentTime + 5)
+          seek(cur + 5)
           break
         case 'ArrowUp':
           e.preventDefault()
@@ -170,34 +219,56 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
         case 'f':
           toggleFullscreen()
           break
+        case 'o':
+          e.preventDefault()
+          openExternalPlayer()
+          break
       }
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [togglePlay, seek, changeVolume, toggleMute, toggleFullscreen, volume])
+  }, [togglePlay, seek, changeVolume, toggleMute, toggleFullscreen, volume, transcodeMode, transcodeOffset])
 
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
 
-    const onProgress = () => {
+    const onBufferProgress = () => {
       if (v.buffered.length > 0) {
-        setBuffered(v.buffered.end(v.buffered.length - 1));
+        // 转码模式下 buffered 相对转码流起点，加 offset 换算成显示时间
+        setBuffered((transcodeMode ? transcodeOffset : 0) + v.buffered.end(v.buffered.length - 1));
       }
     };
     const onTimeUpdate = () => {
-      if (!isDragging) setCurrentTime(v.currentTime);
+      const abs = transcodeMode ? transcodeOffset + v.currentTime : v.currentTime;
+      if (!isDragging) setCurrentTime(abs);
+      onProgress?.(abs);
     };
     const onLoadedMetadata = () => {
-      setDuration(v.duration);
+      // 转码流是管道输出的 fmp4，v.duration 为 NaN/Infinity，用探测到的原始时长
+      setDuration(transcodeMode && streamInfo ? streamInfo.duration : v.duration);
+      // 直解模式应用起始进度（「接着播」）；转码模式由 transcodeOffset（?t=）体现，无需 seek
+      if (!startAppliedRef.current) {
+        startAppliedRef.current = true;
+        if (startTime > 0 && !transcodeMode && isFinite(v.duration) && v.duration > 0) {
+          v.currentTime = Math.min(startTime, v.duration);
+        }
+      }
       setIsLoading(false);
     };
-    const onCanPlay = () => setIsLoading(false);
-    const onWaiting = () => setIsLoading(true);
+    const onCanPlay = () => {
+      setIsLoading(false);
+      // 转码 seek 导致 src 重载后自动续播
+      if (resumePlayRef.current) {
+        resumePlayRef.current = false;
+        v.play().catch(() => {});
+      }
+    };    const onWaiting = () => setIsLoading(true);
     const onPlaying = () => { setIsLoading(false); setIsPlaying(true); };
     const onPlay = () => setIsPlaying(true);
     const onPause = () => setIsPlaying(false);
-    const onEnded = () => { setIsPlaying(false); onEnded?.(); };
+    // 注意：不能把局部处理函数命名为 onEnded，否则会遮蔽同名 prop（onEnded?.() 变成自递归）
+    const handleEnded = () => { setIsPlaying(false); onEnded?.(); };
     const onStalled = () => setIsLoading(true);
     const onError = () => {
       const err = v.error;
@@ -217,7 +288,7 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
       setIsLoading(false);
     };
 
-    v.addEventListener('progress', onProgress);
+    v.addEventListener('progress', onBufferProgress);
     v.addEventListener('timeupdate', onTimeUpdate);
     v.addEventListener('loadedmetadata', onLoadedMetadata);
     v.addEventListener('canplay', onCanPlay);
@@ -225,12 +296,12 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
     v.addEventListener('playing', onPlaying);
     v.addEventListener('play', onPlay);
     v.addEventListener('pause', onPause);
-    v.addEventListener('ended', onEnded);
+    v.addEventListener('ended', handleEnded);
     v.addEventListener('stalled', onStalled);
     v.addEventListener('error', onError);
 
     return () => {
-      v.removeEventListener('progress', onProgress);
+      v.removeEventListener('progress', onBufferProgress);
       v.removeEventListener('timeupdate', onTimeUpdate);
       v.removeEventListener('loadedmetadata', onLoadedMetadata);
       v.removeEventListener('canplay', onCanPlay);
@@ -238,18 +309,23 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
       v.removeEventListener('playing', onPlaying);
       v.removeEventListener('play', onPlay);
       v.removeEventListener('pause', onPause);
-      v.removeEventListener('ended', onEnded);
+      v.removeEventListener('ended', handleEnded);
       v.removeEventListener('stalled', onStalled);
       v.removeEventListener('error', onError);
     };
-  }, [onEnded, isDragging]);
+  }, [onEnded, onProgress, isDragging, transcodeMode, transcodeOffset, streamInfo]);
 
+  // src 变化时重置播放状态；首次挂载跳过，保留 startTime 带来的初始进度
+  const prevSrcRef = useRef(src);
   useEffect(() => {
+    if (prevSrcRef.current === src) return;
+    prevSrcRef.current = src;
     setError(null);
     setIsLoading(true);
     setCurrentTime(0);
     setDuration(0);
     setBuffered(0);
+    setTranscodeOffset(0);
   }, [src]);
 
   const handleProgressMouseDown = useCallback((e: React.MouseEvent) => {
@@ -320,16 +396,19 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
   return (
     <div 
       ref={containerRef}
-      className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden group focus:outline-none"
+      className={fill
+        ? "relative w-full h-full bg-black overflow-hidden group focus:outline-none"
+        : "relative w-full aspect-video bg-black rounded-2xl overflow-hidden group focus:outline-none"}
       tabIndex={0}
-      onDoubleClick={toggleFullscreen}
+      onDoubleClick={disableFullscreen ? undefined : toggleFullscreen}
     >
       <video
         ref={videoRef}
-        src={src}
+        src={transcodeMode && videoPath ? getTranscodeUrl(videoPath, transcodeOffset) : src}
         poster={poster ?? undefined}
         className="w-full h-full object-contain cursor-pointer"
-        preload="metadata"
+        preload="auto"
+        autoPlay={autoPlay}
         playsInline
         onClick={togglePlay}
       />
@@ -362,20 +441,35 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
         </div>
       )}
 
-      {isLoading && !error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/40 pointer-events-none z-10">
-          <Loader2 className="w-10 h-10 text-white/70 animate-spin" />
+      {transcodeBlocked && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 z-20">
+          <AlertCircle className="w-12 h-12 text-amber-400 mb-3" />
+          <p className="text-white/80 text-sm mb-1">浏览器无法直接播放此格式</p>
+          <p className="text-white/40 text-xs mb-4">自动转码已关闭</p>
+          <div className="flex gap-2">
+            {videoPath && (
+              <button
+                onClick={openExternalPlayer}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600/80 hover:bg-blue-600 text-white text-sm transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" />
+                用默认播放器打开
+              </button>
+            )}
+            <button
+              onClick={() => { userOverrideRef.current = true; setTranscodeBlocked(false); }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 text-sm transition-colors"
+            >
+              <RotateCw className="w-4 h-4" />
+              仍要转码播放
+            </button>
+          </div>
         </div>
       )}
 
-      {!isPlaying && !isLoading && !error && (
-        <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
-          <button 
-            className="w-16 h-16 rounded-full bg-black/50 backdrop-blur-sm hover:bg-black/70 flex items-center justify-center shadow-lg transition-all hover:scale-110 border border-white/10 pointer-events-auto"
-            onClick={togglePlay}
-          >
-            <Play className="w-7 h-7 text-white ml-1" fill="white" />
-          </button>
+      {isLoading && !error && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/40 pointer-events-none z-10">
+          <Loader2 className="w-10 h-10 text-white/70 animate-spin" />
         </div>
       )}
 
@@ -403,7 +497,7 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
                   draggable={false}
                 />
                 <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-black/70 text-[10px] font-mono text-white/90 tabular-nums">
-                  {formatTime(hoverPreview.time)}
+                  {formatDuration(hoverPreview.time)}
                 </span>
               </div>
             </div>
@@ -441,13 +535,31 @@ export default function VideoPlayer({ src, poster, onEnded, videoPath }: VideoPl
           </div>
 
           <span className="text-[11px] text-white/60 font-mono ml-2 tabular-nums">
-            {formatTime(currentTime)} / {formatTime(duration)}
+            {formatDuration(currentTime)} / {formatDuration(duration)}
           </span>
+          {transcodeMode && (
+            <span className={`text-[10px] ml-1 ${streamInfo?.transcodeCached ? 'text-emerald-400/80' : 'text-amber-400/80'}`}>
+              {streamInfo?.transcodeCached
+                ? '转码缓存'
+                : `转码中${streamInfo?.codec ? ` (${streamInfo.codec})` : ''}`}
+            </span>
+          )}
 
           <div className="flex items-center gap-1 ml-auto">
-            <button onClick={toggleFullscreen} className="w-9 h-9 flex items-center justify-center rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-all">
-              {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
-            </button>
+            {videoPath && (
+              <button
+                onClick={openExternalPlayer}
+                className="w-9 h-9 flex items-center justify-center rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-all"
+                title="用默认播放器打开（O）"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </button>
+            )}
+            {!disableFullscreen && (
+              <button onClick={toggleFullscreen} className="w-9 h-9 flex items-center justify-center rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-all">
+                {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+              </button>
+            )}
           </div>
         </div>
       </div>

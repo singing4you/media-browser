@@ -27,3 +27,12 @@ client/dist/
 client/coverage/
 .vscode/
 .env
+
+# JavBoss 源码副本：screenshot/ 是上游生成/scratch 目录（40MB 的 README 截图），
+# 按 JavBoss 自己的 AGENTS 约定不纳入提交；源码本身都在 javboss/ 里
+javboss/screenshot/
+
+# 本地调试 / 运行时产物
+.webbridge-req-*.json
+.debug-*
+logs/

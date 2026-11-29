@@ -1,22 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { execSync } from 'node:child_process'
 import normalizePath from 'normalize-path'
 import config from '../config.js'
 import * as db from '../db/index.js'
-import { walkDirAsync, VIDEO_EXTS, getVideoMetadata, generateThumbnail } from './media.js'
-
-
-// -----------------------------------------------------------------------------
-// ffprobe 可用性检测：缺失时跳过元数据提取，仅保留文件同步
-// -----------------------------------------------------------------------------
-let ffprobeAvailable = false
-try {
-  execSync('ffprobe -version', { stdio: 'ignore' })
-  ffprobeAvailable = true
-} catch {
-  console.warn('[Scanner] ffprobe not found, metadata extraction disabled')
-}
+import { walkDirAsync, VIDEO_EXTS } from './media.js'
+import { ensureVideoMetadata } from './video-metadata.js'
 
 // -----------------------------------------------------------------------------
 // 扫描状态：单飞标记（防止并发扫描）
@@ -42,8 +30,22 @@ export async function syncWithDatabase(mediaPaths = config.mediaPaths) {
         console.warn('[Scanner] 根目录不可访问，跳过:', rootPath)
         continue
       }
-      scannedRoots.push(normalizePath(rootPath, true) + '/')
       const files = await walkDirAsync(rootPath)
+      // 防御：盘符根目录（如 D:\）一个文件都没扫到但根目录明显有内容 → 遍历异常，
+      // 不能当作「文件全没了」参与清理，否则会批量误删该盘已有记录
+      if (files.length === 0 && path.parse(rootPath).root === rootPath) {
+        let rootHasEntries = false
+        try {
+          rootHasEntries = fs.readdirSync(rootPath).length > 0
+        } catch (err) {
+          console.error('[Scanner] 读取根目录失败:', err)
+        }
+        if (rootHasEntries) {
+          console.warn('[Scanner] 根目录扫描结果为空但目录非空，跳过清理:', rootPath)
+          continue
+        }
+      }
+      scannedRoots.push(normalizePath(rootPath, true) + '/')
       diskFiles.push(...files)
     }
 
@@ -92,41 +94,25 @@ export async function syncWithDatabase(mediaPaths = config.mediaPaths) {
       removedFolderMetaCount = db.deleteOrphanFolderMetas(scannedRoots)
     })
 
-    // 后台增强（fire-and-forget，不阻塞本次同步返回）：补提缺失元数据 → 生成全部视频封面
+    // 后台增强（fire-and-forget，不阻塞本次同步返回）：补提缺失元数据 → 生成缺失封面
     ;(async () => {
       try {
-        // 补提缺失时长/分辨率的视频元数据（无 ffprobe 时跳过）
+        const videos = db.getVideos()
         const limit = config.metadataExtractionConcurrency
-        let extracted = 0
-        let failed = 0
-        if (ffprobeAvailable) {
-          const missing = db.getVideos().filter(f => !f.duration || f.duration <= 0)
-          for (let i = 0; i < missing.length; i += limit) {
-            const batch = missing.slice(i, i + limit)
-            const results = await Promise.allSettled(batch.map(async f => {
-              const metadata = await getVideoMetadata(f.path)
-              if (!metadata) return false
-              db.updateVideo(normalizePath(f.path), {
-                duration: metadata.duration,
-                width: metadata.width,
-                height: metadata.height,
-              })
-              return true
-            }))
-            for (const r of results) {
-              if (r.status === 'fulfilled' && r.value) extracted++
-              else failed++
+        let metadataUpdated = 0
+        let thumbnailUpdated = 0
+        for (let i = 0; i < videos.length; i += limit) {
+          const results = await Promise.allSettled(videos.slice(i, i + limit).map(v => ensureVideoMetadata(v.path)))
+          for (const r of results) {
+            if (r.status !== 'fulfilled') {
+              console.error('[AutoSync] Enrich item failed:', r.reason)
+              continue
             }
+            if (r.value?.metadataUpdated) metadataUpdated++
+            if (r.value?.thumbnailUpdated) thumbnailUpdated++
           }
         }
-        console.log(`[AutoSync] Metadata: ${extracted} extracted, ${failed} failed`)
-
-        // 为全部视频生成封面（含刚补提元数据的新文件）
-        const videos = db.getVideos()
-        for (let i = 0; i < videos.length; i += limit) {
-          await Promise.all(videos.slice(i, i + limit).map(v => generateThumbnail(v.path)))
-        }
-        console.log('[AutoSync] Covers: thumbnail pass done')
+        console.log(`[AutoSync] Metadata: ${metadataUpdated} extracted, ${thumbnailUpdated} covers generated`)
       } catch (err) {
         // 打印完整 Error（含堆栈），err.message 无法定位错误来源
         console.error('[AutoSync] Background enrichment error:', err)

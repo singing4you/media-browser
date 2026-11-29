@@ -1,7 +1,6 @@
 // UI 映射层：后端 MediaFile → 界面使用的 VideoItem / ImageItem
-import { API_BASE } from '../config'
 import type { MediaFile } from '../api/types'
-import { stableHash, formatDuration, formatRelativeTime, getNameWithoutExt, getThumbnailUrl } from './media-utils'
+import { stableHash, formatDuration, formatRelativeTime, getNameWithoutExt, getThumbnailUrl, toAbsoluteApiUrl } from './media-utils'
 
 export interface VideoItem {
   id: string
@@ -16,6 +15,11 @@ export interface VideoItem {
   mtime: number
   thumbnail?: string | null
   metadataLoaded?: boolean
+  // 缩略图缓存是否已生成；false 时 thumbnail 为 null，主页刷新补扫生成后再显示
+  hasThumbnail: boolean
+  // 收藏：favoritedAt 为收藏时间（秒级时间戳，0 = 未收藏）
+  isFavorite: boolean
+  favoritedAt: number
 }
 
 export interface ImageItem {
@@ -33,13 +37,15 @@ export function mapFileToVideoItem(file: MediaFile): VideoItem {
   // 路径 + mtime 生成稳定 id（路由 /watch/:id 使用）
   const id = `v${stableHash(`${file.path}-${file.mtime || Date.now()}`)}`
   const hasMetadata = (file.duration || 0) > 0
+  // 封面缓存还没生成时不渲染图片（卡片显示标题占位），由主页刷新时的补扫统一生成
+  const hasThumbnail = file.hasThumbnail !== false
 
   // 数据库没有缩略图时，按路径动态生成缩略图 URL
-  const thumbnail = file.thumbnail
-    ? (file.thumbnail.startsWith('http') ? file.thumbnail : `${API_BASE}${file.thumbnail}`)
-    : getThumbnailUrl(file)
+  const thumbnail = hasThumbnail
+    ? (file.thumbnail ? toAbsoluteApiUrl(file.thumbnail) : getThumbnailUrl(file))
+    : null
 
-  const url = file.url?.startsWith('/') ? `${API_BASE}${file.url}` : (file.url || '')
+  const url = file.url ? toAbsoluteApiUrl(file.url) : ''
 
   return {
     id,
@@ -54,11 +60,14 @@ export function mapFileToVideoItem(file: MediaFile): VideoItem {
     mtime: file.mtime || Date.now(),
     thumbnail,
     metadataLoaded: hasMetadata,
+    hasThumbnail,
+    isFavorite: file.isFavorite === true,
+    favoritedAt: file.favoritedAt || 0,
   }
 }
 
 export function mapFileToImageItem(file: MediaFile, index: number): ImageItem {
-  const url = file.url?.startsWith('/') ? `${API_BASE}${file.url}` : (file.url || '')
+  const url = file.url ? toAbsoluteApiUrl(file.url) : ''
 
   return {
     id: `img${index}`,

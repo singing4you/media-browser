@@ -9,8 +9,13 @@ export interface MediaFile {
   width?: number
   height?: number
   thumbnail?: string | null
+  // 缩略图缓存是否已生成（视频）：false 时前端先显示标题占位，等补扫生成后再显示
+  hasThumbnail?: boolean
   tags?: string[]
   kind?: 'video' | 'image'
+  // 收藏（视频列表用）：后端列表项一定带，旧接口可缺省
+  isFavorite?: boolean
+  favoritedAt?: number
 }
 
 export interface VideoListResponse {
@@ -39,6 +44,9 @@ export interface ImageFolderInfo {
   count: number
   thumbnail: string | null
   tags: string[]
+  // 收藏（图片按文件夹收藏，与标签同粒度）；后端列表一定返回
+  isFavorite: boolean
+  favoritedAt: number
 }
 
 export interface VideoFolderCount {
@@ -58,4 +66,70 @@ export interface ScanResult {
   removed: number
   updated: number
   total: number
+}
+
+// 运行时设置（设置面板）：transcodeCacheDir 为自定义目录（空 = 默认），effective 为实际生效目录
+export interface AppSettings {
+  transcodeCacheEnabled: boolean
+  transcodeCacheDir: string
+  savePlaybackProgress: boolean
+  autoTranscode: boolean
+  // LLM 自动打标签：API Key 只保存在服务端，前端只知道是否已配置（不会下发明文）
+  llmBaseUrl: string
+  llmModel: string
+  llmApiKeySet: boolean
+  effectiveTranscodeCacheDir: string
+  // 扫描根目录（只读）：来自启动时读取的 .env 的 MEDIA_PATHS，改了要重启后端
+  mediaPaths: string[]
+  cache: {
+    totalBytes: number
+    fileCount: number
+  }
+}
+
+export interface VideoProgressResponse {
+  path: string
+  position: number
+  duration: number
+  hasProgress: boolean
+}
+
+export interface ClearCacheResult {
+  success: boolean
+  removedBytes: number
+  removedCount: number
+  cache: { totalBytes: number; fileCount: number }
+}
+
+// ============ 批量标签 / AI 自动打标签 ============
+
+// 批量加标签：每个条目（视频 / 图片文件夹）各自一组要追加的标签
+export interface BatchTagAssignment {
+  path: string
+  tags: string[]
+}
+
+// AI 自动打标签的目标类型：video = 视频文件，image = 图片文件夹
+export type AutoTagTarget = 'video' | 'image'
+
+// LLM 为单个视频给出的建议
+export interface AutoTagSuggestion {
+  path: string
+  tags: string[]
+  reason?: string
+}
+
+export interface AutoTagSuggestResponse {
+  success: boolean
+  results: AutoTagSuggestion[]
+  // 被跳过的非法路径（不在媒体目录 / 不在库中）
+  errors?: { path: string; error: string }[]
+  usage?: { promptTokens: number; completionTokens: number }
+}
+
+export interface LlmTestResult {
+  success: boolean
+  model?: string
+  latencyMs?: number
+  error?: string
 }

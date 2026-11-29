@@ -10,6 +10,13 @@ import type {
   ImageFolderInfo,
   VideoFoldersSummaryResponse,
   ScanResult,
+  AppSettings,
+  ClearCacheResult,
+  VideoProgressResponse,
+  BatchTagAssignment,
+  AutoTagSuggestResponse,
+  AutoTagTarget,
+  LlmTestResult,
 } from './types'
 
 // ============ 模块内专用：统一 fetch 包装 ============
@@ -57,6 +64,65 @@ async function apiPost<T>(path: string, body: unknown, fallback: T): Promise<T> 
   }
 }
 
+// ============ 视频流 ============
+
+// 编码探测：浏览器能否直解（失败时按可直解处理，维持原样直推）
+export interface StreamInfo {
+  needsTranscode: boolean
+  duration: number
+  codec: string | null
+  // 是否已有落盘转码缓存（命中后重播 / seek 直接读盘）
+  transcodeCached: boolean
+}
+
+// 会话级缓存：悬停预热后点击全屏立即命中，避免 VideoPlayer 先按直解加载再换转码流的二次加载
+const streamInfoCache = new Map<string, Promise<StreamInfo>>()
+
+export function getStreamInfo(path: string): Promise<StreamInfo> {
+  let p = streamInfoCache.get(path)
+  if (!p) {
+    p = apiGet(`/api/stream/info?path=${encodeURIComponent(path)}`, { needsTranscode: false, duration: 0, codec: null, transcodeCached: false })
+    streamInfoCache.set(path, p)
+  }
+  return p
+}
+
+// ============ 运行时设置（设置面板） ============
+
+export function fetchSettings(): Promise<AppSettings | null> {
+  return apiGet<AppSettings | null>('/api/settings', null)
+}
+
+// 更新设置；服务端校验失败时抛错（带服务端返回的错误信息），由调用方展示
+// llmApiKey：字段省略 = 保持原 Key；传 '' = 清除
+export async function updateSettings(patch: Partial<Pick<AppSettings, 'transcodeCacheEnabled' | 'transcodeCacheDir' | 'savePlaybackProgress' | 'autoTranscode' | 'llmBaseUrl' | 'llmModel'>> & { llmApiKey?: string }): Promise<AppSettings> {
+  const res = await fetch(`${API_BASE}/api/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+  return data as AppSettings
+}
+
+export function clearTranscodeCache(): Promise<ClearCacheResult | null> {
+  return apiPost<ClearCacheResult | null>('/api/transcode-cache/clear', undefined, null)
+}
+
+// 读取/保存播放进度
+export function fetchVideoProgress(path: string): Promise<VideoProgressResponse | null> {
+  return apiGet<VideoProgressResponse | null>(`/api/videos/progress?path=${encodeURIComponent(path)}`, null)
+}
+
+export async function saveVideoProgress(path: string, position: number): Promise<boolean> {
+  return apiSend('/api/videos/progress', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, position: Math.floor(position) }),
+  })
+}
+
 // ============ 视频列表 / 元数据 ============
 
 // 视频列表（后端全量返回）
@@ -83,6 +149,25 @@ export async function fetchImagesByFolder(dirPath: string): Promise<MediaFile[]>
   if (!dirPath.trim()) return []
   const data = await apiGet<{ files?: MediaFile[] }>(`/api/image-folders/${encodeURIComponent(dirPath)}/images`, {})
   return data.files || []
+}
+
+// ============ 收藏（视频 / 图片文件夹） ============
+
+// 批量设置收藏状态（单条也走同一接口）；成功返回 true，失败记日志返回 false
+export function setVideosFavorite(paths: string[], favorite: boolean): Promise<boolean> {
+  return apiSend('/api/videos/favorite', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paths, favorite }),
+  })
+}
+
+export function setImageFoldersFavorite(paths: string[], favorite: boolean): Promise<boolean> {
+  return apiSend('/api/image-folders/favorite', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paths, favorite }),
+  })
 }
 
 // ============ 系统交互（打开文件 / 删除 / 扫描） ============
@@ -156,4 +241,50 @@ export function addTagToImageFolder(dirPath: string, tag: string): Promise<boole
 
 export function removeTagFromImageFolder(dirPath: string, tag: string): Promise<boolean> {
   return apiSend(`/api/image-folders/${encodeURIComponent(dirPath)}/tags/${encodeURIComponent(tag)}`, { method: 'DELETE' })
+}
+
+// ============ 批量标签 ============
+
+// 批量给多个视频追加标签（每个视频各自一组，服务端单个事务内完成）
+export function addVideoTagsBatch(assignments: BatchTagAssignment[]): Promise<boolean> {
+  return apiSend('/api/videos/tags/batch-add', post({ assignments }))
+}
+
+// 批量给多个图片文件夹追加标签（同上，落 image_folders 表，与视频标签互相独立）
+export function addImageFolderTagsBatch(assignments: BatchTagAssignment[]): Promise<boolean> {
+  return apiSend('/api/image-folders/tags/batch-add', post({ assignments }))
+}
+
+// ============ AI 自动打标签 ============
+
+// 让服务端 LLM 为一组视频 / 图片文件夹推荐标签（候选标签由前端传入）。
+// 未配置 LLM / 请求失败时需要把服务端错误文案展示给用户，因此这里不用 apiPost 的静默 fallback，直接抛错
+export async function suggestAutoTags(
+  type: AutoTagTarget,
+  paths: string[],
+  tags: string[],
+  allowNewTags: boolean,
+  signal?: AbortSignal,
+): Promise<AutoTagSuggestResponse> {
+  const res = await fetch(`${API_BASE}/api/auto-tag/suggest`, {
+    ...post({ type, paths, tags, allowNewTags }),
+    signal,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`)
+  return data as AutoTagSuggestResponse
+}
+
+// 测试 LLM 配置连通性：网络层失败也返回 { success:false, error }，由界面展示
+export async function testLlmConnection(): Promise<LlmTestResult> {
+  try {
+    const res = await fetch(`${API_BASE}/api/auto-tag/test`, post({}))
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || data.success === false) {
+      return { success: false, error: data.error || `HTTP ${res.status}` }
+    }
+    return { success: true, model: data.model, latencyMs: data.latencyMs }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : '网络错误' }
+  }
 }

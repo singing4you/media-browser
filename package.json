@@ -12,6 +12,7 @@
     "server": "node server/index.js",
     "dev:server": "nodemon server/index.js",
     "client": "npm run dev --workspace client",
+    "dev": "node scripts/dev.js",
     "build:client": "npm run build --workspace client"
   },
   "dependencies": {

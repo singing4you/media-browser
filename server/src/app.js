@@ -9,6 +9,8 @@ import imageRoutes from './routes/images.js';
 import fileRoutes from './routes/files.js';
 import tagRoutes from './routes/tags.js';
 import thumbnailRoutes from './routes/thumbnail.js';
+import settingsRoutes from './routes/settings.js';
+import autoTagRoutes from './routes/auto-tag.js';
 
 const app = express();
 
@@ -33,5 +35,7 @@ imageRoutes(app);
 fileRoutes(app);
 tagRoutes(app);
 thumbnailRoutes(app);
+settingsRoutes(app);
+autoTagRoutes(app);
 
 export default app;

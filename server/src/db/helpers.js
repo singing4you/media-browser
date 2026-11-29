@@ -52,7 +52,8 @@ export function deleteRow(table, where) {
 }
 
 // UPDATE：部分更新 patch 中的字段；定位列与 updated_at 由本函数排除/维护，无有效字段返回 false
-export function updateRow(table, where, patch) {
+// options.touchUpdatedAt === false 时不刷新 updated_at（如收藏状态：不是文件内容变化，不应改写前端的「上传时间」）
+export function updateRow(table, where, patch, options = {}) {
     checkTable(table)
     const whereKeys = Object.keys(where)
     const { sql, params } = whereClause(where)
@@ -60,8 +61,9 @@ export function updateRow(table, where, patch) {
         !whereKeys.includes(k) && k !== 'updated_at' && patch[k] !== undefined // 防止更新时改定位键
     )
     if (keys.length === 0) return false
+    const touchUpdatedAt = options.touchUpdatedAt !== false
     queryRun(
-        `UPDATE ${table} SET ${keys.map(k => `${k} = ?`).join(', ')}, updated_at = strftime('%s', 'now') WHERE ${sql}`,
+        `UPDATE ${table} SET ${keys.map(k => `${k} = ?`).join(', ')}${touchUpdatedAt ? ", updated_at = strftime('%s', 'now')" : ''} WHERE ${sql}`,
         ...keys.map(k => patch[k]),
         ...params
     )

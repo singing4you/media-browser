@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   Play, ArrowLeft, ListPlus,
-  X, Plus, Tag as TagIcon
+  X, Plus, Tag as TagIcon, FolderOpen
 } from 'lucide-react'
 import { useMediaStore } from '../lib/MediaContext'
 import { getStreamUrl } from '../lib/media-utils'
 import { type VideoItem } from '../lib/mappers'
-import { openFile } from '../api'
+import { openFile, fetchSettings, fetchVideoProgress, saveVideoProgress, showInExplorer } from '../api'
+import type { AppSettings } from '../api/types'
 import VideoPlayer from '../components/VideoPlayer'
 
 function CompactCard({ video, onClick }: { video: VideoItem; onClick: () => void }) {
@@ -181,6 +182,53 @@ export default function WatchPage() {
   const navigate = useNavigate()
   const recommendations = currentVideo ? getRecommendations(currentVideo) : []
 
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [resumeTime, setResumeTime] = useState(0)
+  const progressDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    fetchSettings().then(s => {
+      setSettings(s ?? {
+        transcodeCacheEnabled: true,
+        transcodeCacheDir: '',
+        savePlaybackProgress: true,
+        autoTranscode: false,
+        llmBaseUrl: '',
+        llmModel: '',
+        llmApiKeySet: false,
+        mediaPaths: [],
+        effectiveTranscodeCacheDir: '',
+        cache: { totalBytes: 0, fileCount: 0 },
+      })
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!currentVideo || !settings) return
+    setResumeTime(0)
+    if (!settings.savePlaybackProgress) return
+    fetchVideoProgress(currentVideo.path).then(p => {
+      if (!p || p.position <= 0 || !p.duration) return
+      // 已看完（剩 10 秒内或进度 > 95%）从头播
+      const nearEnd = p.duration - p.position < 10 || p.position / p.duration > 0.95
+      setResumeTime(nearEnd ? 0 : p.position)
+    })
+  }, [currentVideo, settings])
+
+  useEffect(() => {
+    return () => {
+      if (progressDebounceRef.current) clearTimeout(progressDebounceRef.current)
+    }
+  }, [])
+
+  const handleProgress = useCallback((time: number) => {
+    if (!currentVideo || !(settings?.savePlaybackProgress ?? true)) return
+    if (progressDebounceRef.current) clearTimeout(progressDebounceRef.current)
+    progressDebounceRef.current = setTimeout(() => {
+      saveVideoProgress(currentVideo.path, time)
+    }, 3000)
+  }, [currentVideo, settings?.savePlaybackProgress])
+
   useEffect(() => {
     if (id) {
       const video = videos.find(v => v.id === id)
@@ -221,18 +269,35 @@ export default function WatchPage() {
 
       <div className="max-w-[1800px] mx-auto flex flex-col lg:flex-row gap-5 p-4 lg:p-6">
         <div className="flex-1 min-w-0">
-          <VideoPlayer key={currentVideo.id} src={getStreamUrl(currentVideo)} poster={currentVideo.thumbnail} videoPath={currentVideo.path} />
+          <VideoPlayer
+            key={currentVideo.id}
+            src={getStreamUrl(currentVideo)}
+            poster={currentVideo.thumbnail}
+            videoPath={currentVideo.path}
+            startTime={resumeTime}
+            onProgress={handleProgress}
+            autoTranscode={settings?.autoTranscode ?? false}
+          />
 
           <h1 className="text-lg font-semibold mt-3 leading-snug">{currentVideo.title}</h1>
 
           <div className="flex items-center justify-between gap-3 mt-3">
-            <p className="text-sm text-white/50">本地媒体文件</p>
-            <button
-              onClick={openInDefaultPlayer}
-              className="px-4 py-2 rounded-full bg-white text-black text-sm font-medium hover:bg-white/90 transition-colors shrink-0"
-            >
-              用默认播放器打开
-            </button>
+            <p className="text-sm text-white/50 truncate flex-1" title={currentVideo.path}>{currentVideo.path}</p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => showInExplorer(currentVideo.path)}
+                className="px-3 py-2 rounded-full bg-white/10 text-white text-sm font-medium hover:bg-white/20 transition-colors flex items-center gap-1.5"
+              >
+                <FolderOpen className="w-4 h-4" />
+                打开所在位置
+              </button>
+              <button
+                onClick={openInDefaultPlayer}
+                className="px-4 py-2 rounded-full bg-white text-black text-sm font-medium hover:bg-white/90 transition-colors"
+              >
+                用默认播放器打开
+              </button>
+            </div>
           </div>
 
           <div className="mt-3 p-3 rounded-xl bg-white/[0.05]">

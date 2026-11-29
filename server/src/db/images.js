@@ -3,7 +3,7 @@
 // 分块：图片（查询 / 写入）→ 图片文件夹（查询 / 标签 / 删除）
 // =============================================================================
 
-import { queryAll, queryRun, TABLES } from './database.js'
+import { queryAll, queryRun, runTransaction, TABLES } from './database.js'
 import { parseTags, mutateTags, getRows, getRow, insertRow, updateRow, deleteRow, getTags, renameTag, deleteTag } from './helpers.js'
 import path from 'node:path'
 import normalizePath from 'normalize-path'
@@ -43,7 +43,9 @@ export function getImageFolders() {
       f.dir_path AS path,
       COUNT(*) AS count,
       (SELECT x.path FROM ${TABLES.IMAGE_FILES} x WHERE x.dir_path = f.dir_path ORDER BY x.created_at DESC, x.name LIMIT 1) AS coverPath,
-      m.tags AS tags
+      m.tags AS tags,
+      COALESCE(m.is_favorite, 0) AS is_favorite,
+      COALESCE(m.favorited_at, 0) AS favorited_at
     FROM ${TABLES.IMAGE_FILES} f
     LEFT JOIN ${TABLES.IMAGE_FOLDERS} m ON m.dir_path = f.dir_path
     GROUP BY f.dir_path
@@ -59,6 +61,8 @@ export function getImageFolders() {
       count: row.count,
       coverPath: row.coverPath,
       tags: JSON.parse(row.tags || '[]'),
+      isFavorite: !!row.is_favorite,
+      favoritedAt: row.favorited_at || 0,
     }
   }).sort((a, b) => a.name.localeCompare(b.name, 'zh'))
 }
@@ -78,6 +82,25 @@ export function addFolderTag(dirPath, tag) {
   )
 }
 
+// 批量追加文件夹标签：assignments = [{ path: dirPath, tags }]，一个事务内逐条合并
+// 与视频批量加标签一致：目录元数据不存在时 lazy 创建，mutateTags 内部统一去重去空；
+// 返回实际更新的行数；调用方（路由）负责筛掉不在媒体目录内 / 没有图片的目录
+export const addFolderTagsBatch = (assignments) => {
+  let updated = 0
+  runTransaction(() => {
+    for (const { path: dirPath, tags } of assignments) {
+      queryRun(`INSERT OR IGNORE INTO ${TABLES.IMAGE_FOLDERS} (dir_path) VALUES (?)`, dirPath)
+      const changed = mutateTags(
+        TABLES.IMAGE_FOLDERS,
+        { where: { dir_path: dirPath } },
+        existing => [...existing, ...tags],
+      )
+      if (changed) updated++
+    }
+  })
+  return updated
+}
+
 export function removeFolderTag(dirPath, tag) {
   return mutateTags(TABLES.IMAGE_FOLDERS, { where: { dir_path: dirPath } }, tags =>
     tags.filter(t => t !== tag)
@@ -90,6 +113,32 @@ export const getFolderTags = () => getTags(TABLES.IMAGE_FOLDERS)
 export const renameFolderTag = (from, to) => renameTag(TABLES.IMAGE_FOLDERS, from, to)
 
 export const deleteFolderTag = (tag) => deleteTag(TABLES.IMAGE_FOLDERS, tag)
+
+// =============================================================================
+// 图片文件夹：收藏
+// =============================================================================
+
+// 收藏：一次设置多个目录的收藏状态（单事务，只更新存在的行），返回实际改动行数。
+// 目录元数据不存在时 lazy 创建（目录可能只收藏过、没打过标签）；
+// updated_at 不刷新：收藏不是文件内容变化，不应改写前端的「上传时间」
+export const setFolderFavorites = (dirPaths, favorite) => {
+  const marker = favorite ? 1 : 0
+  const now = Math.floor(Date.now() / 1000)
+  let updated = 0
+  runTransaction(() => {
+    for (const dirPath of dirPaths) {
+      queryRun(`INSERT OR IGNORE INTO ${TABLES.IMAGE_FOLDERS} (dir_path) VALUES (?)`, dirPath)
+      const row = getRow(TABLES.IMAGE_FOLDERS, { dir_path: dirPath })
+      if (!row || (row.is_favorite || 0) === marker) continue
+      updateRow(TABLES.IMAGE_FOLDERS, { dir_path: dirPath }, {
+        is_favorite: marker,
+        favorited_at: favorite ? now : 0,
+      }, { touchUpdatedAt: false })
+      updated++
+    }
+  })
+  return updated
+}
 
 // =============================================================================
 // 图片文件夹：删除

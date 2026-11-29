@@ -1,27 +1,25 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Shuffle } from 'lucide-react'
 import { useMediaStore } from '../../lib/MediaContext'
-import { IMAGE_PRELOAD_COUNT, USE_COMPRESSED_ONLY } from '../../config'
-import { getCompressedImageUrl, toAbsoluteUrl } from '../../lib/media-utils'
+import { IMAGE_PRELOAD_COUNT } from '../../config'
+import { getCompressedImageUrl, toAbsoluteApiUrl } from '../../lib/media-utils'
 import { type ImageItem } from '../../lib/mappers'
 
 export function ImageLightbox() {
   const { currentImage, selectImage, closeLightbox, images, switchToImageFolder, currentImageFolder, setFolderImageIndex, folderImageIndexMap } = useMediaStore()
-  const imgRef = useRef<HTMLImageElement>(null)
   const preloadedRef = useRef<Set<string>>(new Set())
   // ↑/↓ 切目录时记住离开的位置；新目录没有历史记录时用它作为定位起点
   const folderSwitchTargetRef = useRef<number | null>(null)
   const [compressedLoaded, setCompressedLoaded] = useState(false)
   const [fullLoaded, setFullLoaded] = useState(false)
   const [fullImgSrc, setFullImgSrc] = useState('')
-  const [rotation, setRotation] = useState(0) // 0 | 90 | 180 | 270 — counter-clockwise
+  const [rotation, setRotation] = useState(0) // 0 | 90 | 180 | 270 — 顺时针
   const [compressedOnly, setCompressedOnly] = useState(true) // true = 缩略图模式（默认）；按 C 或点按钮切原图
-  const preloadFullRef = useRef<HTMLImageElement | null>(null)
 
   const currentIndex = images.findIndex((i: ImageItem) => i.id === currentImage?.id)
   const getFullUrl = (img: ImageItem | null | undefined): string => {
     if (!img || !img.url) return ''
-    return toAbsoluteUrl(img.url)
+    return toAbsoluteApiUrl(img.url)
   }
 
   // Get compressed (thumbnail) URL for an image
@@ -37,16 +35,15 @@ export function ImageLightbox() {
     setFullImgSrc('')
   }, [currentImage?.id])
 
-  // 原图模式（非压缩模式）下，压缩图显示后在后台预加载原图并替换
+  // 原图模式（非缩略图模式）下，压缩图显示后在后台预加载原图并替换
   useEffect(() => {
     if (!currentImage) return
-    // 缩略图模式 / 全局压缩模式：不加载原图
-    if (USE_COMPRESSED_ONLY || compressedOnly) return
+    // 缩略图模式：不加载原图
+    if (compressedOnly) return
     if (fullLoaded || !compressedLoaded) return
     const fullUrl = getFullUrl(currentImage)
     if (!fullUrl) return
     const img = new Image()
-    preloadFullRef.current = img
     img.onload = () => {
       setFullImgSrc(fullUrl)
       setFullLoaded(true)
@@ -56,7 +53,6 @@ export function ImageLightbox() {
     return () => {
       img.onload = null
       img.onerror = null
-      preloadFullRef.current = null
     }
   }, [currentImage?.id, compressedOnly, compressedLoaded, fullLoaded])
 
@@ -186,6 +182,12 @@ export function ImageLightbox() {
         e.preventDefault()
         setCompressedOnly(prev => !prev)
       }
+      else if (e.key === 'Escape') {
+        // 兜底关闭：浏览器全屏被拒（或用户不在全屏）时也能用 Esc 退出灯箱；
+        // 正常全屏场景下 Esc 会先被浏览器用来退出全屏，再由 fullscreenchange 关闭
+        e.preventDefault()
+        closeLightbox()
+      }
     }
     const onFSChange = () => {
       // Only close lightbox when user intentionally exits fullscreen,
@@ -235,7 +237,6 @@ export function ImageLightbox() {
       )}
 
       <img
-        ref={imgRef}
         src={displaySrc}
         alt={currentImage.title}
         className="max-w-full max-h-full object-contain cursor-pointer select-none transition-transform duration-200"
@@ -266,7 +267,7 @@ export function ImageLightbox() {
         <button
           onClick={(e) => { e.stopPropagation(); setRotation(prev => (prev + 90) % 360) }}
           className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${rotation ? 'bg-blue-500/30 text-blue-300' : 'bg-black/50 hover:bg-black/70 text-white/80'}`}
-          title="逆时针旋转90° (快捷键 R)"
+          title="顺时针旋转90° (快捷键 R)"
         >
           <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M1 4v6h6" />

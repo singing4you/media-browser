@@ -1,47 +1,19 @@
 import { useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Search, Play, Film, Image as ImageIcon, RefreshCw, HardDrive, Info } from 'lucide-react'
+import { Search, Play, RefreshCw, Info, SlidersHorizontal, Tags } from 'lucide-react'
 import { useMediaStore } from '../../lib/MediaContext'
 import { VideoSourceDialog } from './VideoSourceDialog'
-
-// 加载/进行中的旋转指示（洗牌、扫描共用）
-function Spinner() {
-  return (
-    <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
-      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-    </svg>
-  )
-}
-
-// 视频/图片 tab 切换（桌面端带文字，移动端只显示图标）
-function TabSwitch({ compact }: { compact?: boolean }) {
-  const { currentTab, setTab } = useMediaStore()
-  return (
-    <div className="flex items-center bg-white/[0.05] rounded-lg p-0.5">
-      {(['videos', 'images'] as const).map(tab => (
-        <button
-          key={tab}
-          onClick={() => setTab(tab)}
-          className={`${compact ? 'px-2.5' : 'px-3'} py-1.5 rounded-md text-xs font-medium transition-all duration-200 flex items-center gap-1.5 ${
-            currentTab === tab
-              ? 'bg-white/[0.1] text-white'
-              : 'text-white/40 hover:text-white/70'
-          }`}
-        >
-          {tab === 'videos' ? <Film className="w-3 h-3" /> : <ImageIcon className="w-3 h-3" />}
-          {!compact && (tab === 'videos' ? '视频' : '图片')}
-        </button>
-      ))}
-    </div>
-  )
-}
+import { SettingsDialog } from '../settings/SettingsDialog'
+import { Spinner } from './Spinner'
+import { TabSwitch } from './TabSwitch'
 
 export function MediaHeader() {
-  const { searchQuery, setSearch, scanning, triggerScan, shuffleRefreshing, shuffleRefresh } = useMediaStore()
+  const { currentTab, searchQuery, setSearch, shuffleRefreshing, shuffleRefresh, settingsOpen, setSettingsOpen, setTagManagerOpen } = useMediaStore()
   const [searchFocused, setSearchFocused] = useState(false)
   const [sourceDialogOpen, setSourceDialogOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  // JAV 页签内嵌 JavBoss 自己的界面，媒体库的搜索 / 洗牌 / 标签入口在此页签隐藏
+  const isJavTab = currentTab === 'jav'
 
   return (
     <header className="sticky top-0 z-50 h-14 bg-[#0f0f0f]/80 backdrop-blur-xl border-b border-white/[0.06] flex items-center px-4 gap-3">
@@ -57,25 +29,27 @@ export function MediaHeader() {
           <TabSwitch />
         </div>
 
-        <div className={`flex items-center max-w-md w-full ${searchFocused ? 'sm:max-w-lg' : ''} transition-all duration-300`}>
-          <div className={`flex items-center w-full border rounded-full overflow-hidden transition-all duration-200 ${
-            searchFocused ? 'border-blue-500/50 bg-white/[0.05] shadow-[0_0_0_3px_rgba(59,130,246,0.08)]' : 'border-white/[0.08] bg-white/[0.03]'
-          }`}>
-            <input
-              ref={searchRef}
-              type="text"
-              placeholder="搜索"
-              value={searchQuery}
-              onChange={e => setSearch(e.target.value)}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => setSearchFocused(false)}
-              className="flex-1 bg-transparent px-4 py-1.5 text-sm outline-none placeholder:text-white/25"
-            />
-            <div className="w-10 h-9 flex items-center justify-center border-l border-white/[0.06] text-white/60">
-              <Search className="w-4 h-4" />
+        {!isJavTab && (
+          <div className={`flex items-center max-w-md w-full ${searchFocused ? 'sm:max-w-lg' : ''} transition-all duration-300`}>
+            <div className={`flex items-center w-full border rounded-full overflow-hidden transition-all duration-200 ${
+              searchFocused ? 'border-blue-500/50 bg-white/[0.05] shadow-[0_0_0_3px_rgba(59,130,246,0.08)]' : 'border-white/[0.08] bg-white/[0.03]'
+            }`}>
+              <input
+                ref={searchRef}
+                type="text"
+                placeholder="搜索"
+                value={searchQuery}
+                onChange={e => setSearch(e.target.value)}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                className="flex-1 bg-transparent px-4 py-1.5 text-sm outline-none placeholder:text-white/25"
+              />
+              <div className="w-10 h-9 flex items-center justify-center border-l border-white/[0.06] text-white/60">
+                <Search className="w-4 h-4" />
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="sm:hidden">
@@ -83,43 +57,54 @@ export function MediaHeader() {
       </div>
 
       {/* 随机刷新视频 */}
-      <button
-        onClick={() => shuffleRefresh(96)}
-        disabled={shuffleRefreshing}
-        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-          shuffleRefreshing
-            ? 'text-purple-400'
-            : 'hover:bg-white/10 text-white/40'
-        }`}
-        title="随机刷新视频"
-      >
-        {shuffleRefreshing ? <Spinner /> : <RefreshCw className="w-4 h-4" />}
-      </button>
-
-      {/* 扫描磁盘文件，更新数据库 */}
-      <button
-        onClick={() => triggerScan()}
-        disabled={scanning}
-        className={`h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-          scanning
-            ? 'text-blue-400 bg-blue-500/10 px-2.5 gap-1.5'
-            : 'w-8 hover:bg-white/10 text-white/40'
-        }`}
-        title="扫描磁盘文件，更新数据库"
-      >
-        {scanning ? <Spinner /> : <HardDrive className="w-4 h-4" />}
-      </button>
+      {!isJavTab && (
+        <button
+          onClick={() => shuffleRefresh()}
+          disabled={shuffleRefreshing}
+          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+            shuffleRefreshing
+              ? 'text-purple-400'
+              : 'hover:bg-white/10 text-white/40'
+          }`}
+          title="随机刷新视频"
+        >
+          {shuffleRefreshing ? <Spinner /> : <RefreshCw className="w-4 h-4" />}
+        </button>
+      )}
 
       {/* 视频来源信息 */}
+      {!isJavTab && (
+        <button
+          onClick={() => setSourceDialogOpen(true)}
+          className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors hover:bg-white/10 text-white/40"
+          title="视频来源信息"
+        >
+          <Info className="w-4 h-4" />
+        </button>
+      )}
+
+      {/* 标签管理（视频 / 图片文件夹公共入口） */}
+      {!isJavTab && (
+        <button
+          onClick={() => setTagManagerOpen(true)}
+          className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors hover:bg-white/10 text-white/40"
+          title="标签管理"
+        >
+          <Tags className="w-4 h-4" />
+        </button>
+      )}
+
+      {/* 设置（界面 / 播放 / 转码缓存） */}
       <button
-        onClick={() => setSourceDialogOpen(true)}
+        onClick={() => setSettingsOpen(true)}
         className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors hover:bg-white/10 text-white/40"
-        title="视频来源信息"
+        title="设置"
       >
-        <Info className="w-4 h-4" />
+        <SlidersHorizontal className="w-4 h-4" />
       </button>
 
       <VideoSourceDialog open={sourceDialogOpen} onClose={() => setSourceDialogOpen(false)} />
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </header>
   )
 }

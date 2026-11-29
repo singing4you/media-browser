@@ -1,0 +1,25 @@
+/* =============================================================================
+ * JavBoss 网页播放器补丁：底部控制条（含进度条）只在鼠标进入播放器底部热区时显示
+ * —— 按快捷键 / 键盘操作永远不唤出控制条。
+ *
+ * 用法：把本文件与 player-controls.js 放到 JavBoss 的 web/dist 根目录，
+ * 在 index.html 的 </head> 前引用本 CSS（JS 在 </body> 前引用）。
+ * 部署脚本见同目录 apply.ps1。
+ * ========================================================================== */
+
+/* 默认隐藏控制条：窗口模式与全屏模式统一规则。
+   !important 用于覆盖 video.js 自己的 vjs-user-active / vjs-user-inactive 样式
+   （video.js 在键盘操作时也可能把播放器标记为 user-active，从而显示控制条）。 */
+.video-js .vjs-control-bar {
+  transition: opacity 0.15s ease;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* 鼠标进入底部热区（javboss-bottom-hover 由 player-controls.js 维护）时才显示 */
+.video-js.javboss-bottom-hover .vjs-control-bar {
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}

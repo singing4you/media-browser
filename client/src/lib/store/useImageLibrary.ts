@@ -1,9 +1,10 @@
 // 图片库：文件夹列表、目录内图片、目录切换与过滤
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import normalizePath from 'normalize-path'
-import { fetchImageFolders, fetchImagesByFolder } from '../../api'
+import { fetchImageFolders, fetchImagesByFolder, setImageFoldersFavorite } from '../../api'
 import type { ImageFolderInfo } from '../../api/types'
 import { mapFileToImageItem, type ImageItem } from '../mappers'
+import { normalizeSearchQuery } from '../media-utils'
 
 // ============ 模块内专用 ============
 
@@ -38,7 +39,6 @@ export function useImageLibrary({ searchQuery, tagFilters }: Options) {
   const [folderImages, setFolderImages] = useState<ImageItem[]>([])
   const [folderImagesLoading, setFolderImagesLoading] = useState(false)
   const [folderImageIndexMap, setFolderImageIndexMap] = useState<Record<string, number>>({})
-  const [folderTagsMap, setFolderTagsMap] = useState<Record<string, string[]>>({})
   const [minImageCountFilter, setMinImageCountFilter] = useState(5)
   const loadedRef = useRef(false)
 
@@ -58,12 +58,8 @@ export function useImageLibrary({ searchQuery, tagFilters }: Options) {
     loadFolders().catch(e => console.error('Failed to load image folders:', e))
   }, [loadFolders])
 
-  // Folder tags come from the folder list items themselves
-  useEffect(() => {
-    if (imageFoldersData.length > 0) {
-      setFolderTagsMap(buildFolderTagsMap(imageFoldersData))
-    }
-  }, [imageFoldersData])
+  // 文件夹标签派生自 imageFoldersData（唯一数据源，由 useTags 维护）
+  const folderTagsMap = useMemo(() => buildFolderTagsMap(imageFoldersData), [imageFoldersData])
 
   // 进入目录时加载目录内图片（按文件名排序）；平铺全量视图已移除
   useEffect(() => {
@@ -107,6 +103,20 @@ export function useImageLibrary({ searchQuery, tagFilters }: Options) {
     setFolderImageIndexMap(prev => ({ ...prev, [folder]: index }))
   }, [])
 
+  // 收藏（图片文件夹，单个 / 批量）：成功才写回 store；favoritedAt 用本地时间近似（服务端记录真实值）
+  const setFolderFavorites = useCallback(async (paths: string[], favorite: boolean) => {
+    const unique = [...new Set(paths)]
+    if (unique.length === 0) return false
+    const ok = await setImageFoldersFavorite(unique, favorite)
+    if (!ok) return false
+    const target = new Set(unique)
+    const favoritedAt = favorite ? Math.floor(Date.now() / 1000) : 0
+    setImageFoldersData(prev => prev.map(f =>
+      target.has(f.path) ? { ...f, isFavorite: favorite, favoritedAt } : f
+    ))
+    return true
+  }, [])
+
   // 图片目录列表：按最少图片数 / 标签 / 搜索词过滤；进入目录后使用后端返回的目录内图片，不再过滤
   const filteredImageFolders = useMemo(() => {
     let result = imageFoldersData
@@ -118,15 +128,16 @@ export function useImageLibrary({ searchQuery, tagFilters }: Options) {
       result = result.filter(f => tagFilters.every(tf => f.tags.includes(tf)))
     }
     if (searchQuery) {
-      const tagMatch = searchQuery.match(/^tag:(\S+)/i)
+      const q = normalizeSearchQuery(searchQuery)
+      const tagMatch = q.match(/^tag:(\S+)/i)
       if (tagMatch) {
-        const tag = tagMatch[1].toLowerCase()
+        const tag = tagMatch[1]
         result = result.filter(f => f.tags.some(t => t.toLowerCase().includes(tag)))
-      } else {
-        const q = searchQuery.toLowerCase()
+      } else if (q) {
         result = result.filter(f =>
           f.name.toLowerCase().includes(q) ||
-          f.path.toLowerCase().includes(q)
+          f.path.toLowerCase().includes(q) ||
+          f.tags.some(t => t.toLowerCase().includes(q))
         )
       }
     }
@@ -150,8 +161,8 @@ export function useImageLibrary({ searchQuery, tagFilters }: Options) {
     setMinImageCountFilter,
     folderImageIndexMap,
     setFolderImageIndex,
+    setFolderFavorites,
     folderTagsMap,
-    setFolderTagsMap,
     reloadFolders: loadFolders,
   }
 }

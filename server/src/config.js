@@ -36,6 +36,9 @@ const config = {
   // 缩略图根目录（二级按视频/图片分开：videos/ images/，三级按文件 hash 分目录）
   thumbnailImgDir: process.env.THUMBNAIL_IMG_DIR || path.join(__dirname, '..', 'data', 'thumbnails'),
 
+  // 转码缓存根目录（浏览器不能直解的视频转码后落盘，下次直接 serve）
+  transcodeCacheDir: process.env.TRANSCODE_CACHE_DIR || path.join(__dirname, '..', 'data', 'transcode-cache'),
+
   // 缩略图等比缩放宽度（图片和视频共用）
   thumbnailSize: parseEnv('THUMBNAIL_SIZE', 1024),
 
@@ -59,7 +62,7 @@ const config = {
 // 初始化路径
 // =============================================================================
 config.mediaPaths = config.mediaPaths.map(root => normalizePath(path.normalize(root)));
-[config.thumbnailImgDir].forEach(dir => {
+;[config.thumbnailImgDir, config.transcodeCacheDir].forEach(dir => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
 })
 

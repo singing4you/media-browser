@@ -1,19 +1,13 @@
 // 视频库：加载、过滤排序、洗牌、推荐、删除
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import normalizePath from 'normalize-path'
-import { fetchVideosDb, fetchVideoTags, deleteFileOrFolder } from '../../api'
+import { fetchVideosDb, fetchVideoTags, deleteFileOrFolder, setVideosFavorite } from '../../api'
 import { mapFileToVideoItem, type VideoItem } from '../mappers'
+import { getDirPath, normalizeSearchQuery } from '../media-utils'
+import type { BatchTagAssignment } from '../../api/types'
 
 export type SortMode = 'default' | 'random' | 'name' | 'size' | 'date'
 
 // ============ 模块内专用 ============
-
-// 视频所在目录
-function getDir(path: string): string {
-  const parts = normalizePath(path).split('/')
-  parts.pop()
-  return parts.join('/')
-}
 
 // 标题相似度：共同字符占比
 function titleSimilarity(a: string, b: string): number {
@@ -80,10 +74,39 @@ export function useVideoLibrary({ searchQuery, tagFilters, setCurrentVideo }: Op
     )
   }, [setCurrentVideo])
 
+  // 收藏（单个 / 批量）：成功才写回 store；favoritedAt 用本地时间近似（服务端记录真实值）
+  const setVideoFavorites = useCallback(async (paths: string[], favorite: boolean) => {
+    const unique = [...new Set(paths)]
+    if (unique.length === 0) return false
+    const ok = await setVideosFavorite(unique, favorite)
+    if (!ok) return false
+    const target = new Set(unique)
+    const favoritedAt = favorite ? Math.floor(Date.now() / 1000) : 0
+    const apply = (v: VideoItem) => target.has(v.path) ? { ...v, isFavorite: favorite, favoritedAt } : v
+    setVideos(prev => prev.map(apply))
+    setCurrentVideo(prev => (prev ? apply(prev) : prev))
+    return true
+  }, [setCurrentVideo])
+
+  // 批量追加标签后一次性写回 store（批量加标签 / AI 自动打标签共用）：
+  // 逐个 updateVideoMetadata 会产生 N 次 setState，这里只遍历一次
+  const applyVideoTags = useCallback((assignments: BatchTagAssignment[]) => {
+    if (assignments.length === 0) return
+    const tagMap = new Map(assignments.map(a => [a.path, a.tags]))
+    const merge = (v: VideoItem) => {
+      const added = tagMap.get(v.path)
+      return added && added.length > 0 ? { ...v, tags: [...new Set([...v.tags, ...added])] } : v
+    }
+    setVideos(prev => prev.map(merge))
+    setCurrentVideo(prev => (prev ? merge(prev) : prev))
+  }, [setCurrentVideo])
+
   // 批量改写所有视频（含 currentVideo）的标签：标签重命名/删除时用
+  // 重命名 A→B 时同一视频可能同时存在 A/B，这里统一去重，避免 store 出现重复标签（DB 已由 mutateTags 去重）
   const updateAllVideoTags = useCallback((transform: (tags: string[]) => string[]) => {
-    setVideos(prev => prev.map(v => ({ ...v, tags: transform(v.tags) })))
-    setCurrentVideo(prev => prev ? { ...prev, tags: transform(prev.tags) } : prev)
+    const apply = (tags: string[]) => [...new Set(transform(tags))]
+    setVideos(prev => prev.map(v => ({ ...v, tags: apply(v.tags) })))
+    setCurrentVideo(prev => prev ? { ...prev, tags: apply(prev.tags) } : prev)
   }, [setCurrentVideo])
 
   const deleteVideo = useCallback(async (videoPath: string) => {
@@ -116,12 +139,12 @@ export function useVideoLibrary({ searchQuery, tagFilters, setCurrentVideo }: Op
     const currentVideos = videos.filter(v => v.id !== video.id)
     if (currentVideos.length === 0) return []
 
-    const currentDir = getDir(video.path)
+    const currentDir = getDirPath(video.path)
 
     const scored = currentVideos.map(v => {
       let score = 0
       // 同一目录：+40分
-      if (getDir(v.path) === currentDir) score += 40
+      if (getDirPath(v.path) === currentDir) score += 40
       // 相同标签：每个标签 +15分
       score += v.tags.filter(t => video.tags.includes(t)).length * 15
       // 相似名称：相似度 * 30分
@@ -139,20 +162,24 @@ export function useVideoLibrary({ searchQuery, tagFilters, setCurrentVideo }: Op
   // 搜索/筛选/排序全在前端完成（视频已全量加载）
   const filteredVideos = useMemo(() => {
     let items = videos
-    if (searchQuery) {
-      const tagMatch = searchQuery.match(/^tag:(\S+)/i)
+    // 搜索词归一化（trim / 反斜杠转斜杠 / 小写）：允许直接粘贴 Windows 路径搜索
+    const q = normalizeSearchQuery(searchQuery)
+    if (q) {
+      const tagMatch = q.match(/^tag:(\S+)/i)
       if (tagMatch) {
-        const tagFilter = tagMatch[1].toLowerCase()
+        const tagFilter = tagMatch[1]
         items = items.filter(v => v.tags.some(t => t.toLowerCase().includes(tagFilter)))
       } else {
-        const q = searchQuery.toLowerCase()
+        // 搜索是全局的：标题、完整路径、标签任一命中即可
         items = items.filter(v =>
           v.title.toLowerCase().includes(q) ||
-          v.path.toLowerCase().includes(q)
+          v.path.toLowerCase().includes(q) ||
+          v.tags.some(t => t.toLowerCase().includes(q))
         )
       }
     }
-    if (tagFilters.length > 0) {
+    // 搜索时忽略标签筛选：避免隐藏的筛选条件（如旧界面残留的 tagFilters）把明明在库里的结果过滤掉
+    if (tagFilters.length > 0 && !q) {
       // 多选 AND：每个选中标签都要精确命中
       items = items.filter(v => tagFilters.every(tf => v.tags.includes(tf)))
     }
@@ -192,6 +219,8 @@ export function useVideoLibrary({ searchQuery, tagFilters, setCurrentVideo }: Op
     shuffleRefreshing,
     getRecommendations,
     updateVideoMetadata,
+    setVideoFavorites,
+    applyVideoTags,
     updateAllVideoTags,
     deleteVideo,
     loadTagsForVideo,
