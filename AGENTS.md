@@ -15,6 +15,7 @@
   - 地址默认在 `client/src/config.ts` 的 `JAVBOSS_URL`，可用 `client/.env` 的 `VITE_JAVBOSS_URL` 覆盖；用 `localhost` 而不是 `127.0.0.1`，以便复用浏览器里已登录 `localhost:8655` 的 Cookie
   - JavBoss 网页播放器的「控制条只在鼠标到播放器底部时显示」是通过 `javboss-player-patch/`（独立 CSS + JS）注入到它构建产物 `D:\JavBoss\web\dist`（以及内置运行时 `javboss-runtime/web/dist`）的，不改 `javboss/` 源码；JavBoss 升级/重装后重跑 `apply.ps1`（备份/回滚见该目录 README）
   - **内置 JavBoss 运行时**：`javboss-runtime/` 是从已安装的 `D:\JavBoss` 复制过来的外部资源（exe + web/dist + internal + data，约 230MB，`.gitignore` 忽略、不进 git）。`server/src/lib/javboss.js` 在后端启动时自动拉起它（先探测 `http://127.0.0.1:8655/healthz`，已有实例则复用；进程日志写 `logs/javboss.log`；后端退出时只关自己拉起的实例）；路由 `routes/javboss.js`（`GET /api/javboss/status`、`POST /api/javboss/start`），供 JAV 页签离线时的「启动 JavBoss」按钮使用。环境变量可覆盖 `JAVBOSS_RUNTIME_DIR` / `JAVBOSS_PORT` / `JAVBOSS_AUTO_START=0`
+  - JavBoss 的 MPV 会话目录用 `os.MkdirTemp("", "javboss-mpv-<pid>-")`，依赖 `%TEMP%`；后端拉起 JavBoss 时把子进程的 `TEMP`/`TMP` 指到 `javboss-runtime/temp`（启动时创建、每次拉起前清掉残留的 `javboss-mpv-*`），否则受限环境（如某些沙箱/受限令牌）下系统 %TEMP% 不可写，JavBoss 会报「播放文件失败：create mpv session dir: Access is denied」。排查 JavBoss 自身问题看 `javboss-runtime/logs/javboss.log`，stdout/stderr 看 `logs/javboss.log`
 - 全屏播放层（视频页签点开视频后）已从旧 `VideoPlayer` 换成移植 JavBoss 的 video.js 播放器：
   - `components/feed/FeedWatchOverlay.tsx`（顶栏/播放列表/进度记忆/快捷键） + `components/player/BossVideoJsPlayer.tsx` + `components/player/boss-player.css`
   - 控制条显隐规则与 JavBoss 补丁一致：只在鼠标进入播放器底部 96px 热区时显示（`boss-controls-visible` class），键盘快捷键不唤出；播放器根节点常驻 `player-shell`，控制条是覆盖在视频底部的渐变层

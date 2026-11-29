@@ -23,6 +23,9 @@ const port = Number(process.env.JAVBOSS_PORT) > 0 ? Number(process.env.JAVBOSS_P
 const healthUrl = `http://127.0.0.1:${port}/healthz`
 const autoStartEnabled = process.env.JAVBOSS_AUTO_START !== '0'
 const logPath = path.join(repoRoot, 'logs', 'javboss.log')
+// JavBoss 用 os.MkdirTemp 建每个 MPV 播放会话目录；某些受限环境下系统 %TEMP% 不可写，
+// 统一把 TEMP/TMP 指到项目内可写目录（javboss-runtime/temp），避免「播放文件失败」。
+const tempDir = path.join(runtimeDir, 'temp')
 
 let child = null
 let spawnedByUs = false
@@ -80,11 +83,23 @@ export function ensureJavBossStarted() {
       return { started: false, reason: 'missing', status: await getJavBossRuntimeStatus() }
     }
     fs.mkdirSync(path.dirname(logPath), { recursive: true })
+    fs.mkdirSync(tempDir, { recursive: true })
+    // 清掉上次强杀残留的 MPV 会话目录（本次没有别的 JavBoss 在跑，可安全清理）
+    try {
+      for (const name of fs.readdirSync(tempDir)) {
+        if (name.startsWith('javboss-mpv-')) {
+          fs.rmSync(path.join(tempDir, name), { recursive: true, force: true })
+        }
+      }
+    } catch (error) {
+      console.warn('[JavBoss] 清理旧 MPV 会话目录失败：', error)
+    }
     const logFd = fs.openSync(logPath, 'a')
     try {
       child = spawn(exePath, [], {
         cwd: runtimeDir,
         windowsHide: true,
+        env: { ...process.env, TEMP: tempDir, TMP: tempDir },
         stdio: ['ignore', logFd, logFd],
       })
       spawnedByUs = true
@@ -103,7 +118,7 @@ export function ensureJavBossStarted() {
           spawnedByUs = false
         }
       })
-      console.log(`[JavBoss] 已拉起内置运行时：${exePath}`)
+      console.log(`[JavBoss] 已拉起内置运行时：${exePath}（TEMP=${tempDir}）`)
     } catch (error) {
       console.error('[JavBoss] spawn 失败：', error)
       return { started: false, reason: 'spawn-failed', status: await getJavBossRuntimeStatus() }
