@@ -397,8 +397,8 @@ function cleanText(html) {
     .trim()
 }
 
-// BTIH 统一成 40 位大写十六进制（站点少数磁力用 base32 写法）
-function infoHashOf(magnet) {
+// BTIH 统一成 40 位大写十六进制（站点少数磁力用 base32 写法）；JAV 资源库也用它归一化磁力哈希
+export function infoHashOf(magnet) {
   const matched = /urn:btih:([A-Za-z0-9]+)/i.exec(magnet)
   if (!matched) return ''
   const raw = matched[1]
@@ -1265,7 +1265,13 @@ function coverCacheLookup(url) {
   const key = crypto.createHash('sha1').update(url).digest('hex')
   for (const [ext, mime] of Object.entries(EXT_MIME)) {
     const file = path.join(coverDir, `${key}.${ext}`)
-    if (fs.existsSync(file)) return { contentType: mime, buffer: fs.readFileSync(file) }
+    // 可能正被另一个请求写入/替换：读失败就当没缓存，重新回源
+    try {
+      if (!fs.existsSync(file)) continue
+      return { contentType: mime, buffer: fs.readFileSync(file) }
+    } catch {
+      continue
+    }
   }
   return null
 }

@@ -1,35 +1,45 @@
-// 资源页签的左侧来源栏（参考 JavBoss 的侧边导航）：目前只有「国产」一个可用来源，
-// 「JAV」跳到已有的 JAV 页签（JavBoss），底部是源站设置。将来接新来源只需在这里加一项。
+// 资源页签的左侧来源栏（参考 JavBoss 的侧边导航）：
+// 「国产」= 从源站抓取（麻豆区等），「JAV」= 本地 JAV 资源库（书签脚本 / 粘贴保存的链接），
+// 底部是源站设置。将来接新来源只需在这里加一项。
 import { Clapperboard, Flame, Globe } from 'lucide-react'
+
+export type CrawlSource = 'cn' | 'jav'
 
 interface CrawlSourceRailProps {
   // 当前源站地址（只用于提示）
   sourceUrl: string
-  onOpenJav: () => void
+  activeSource: CrawlSource
+  onSelectSource: (source: CrawlSource) => void
   onOpenSource: () => void
 }
 
 const railButton =
   'flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-[11px] font-medium transition-colors'
+const activeClass = 'bg-white/[0.1] text-white'
+const idleClass = 'text-white/45 hover:bg-white/[0.06] hover:text-white/80'
 
-export function CrawlSourceRail({ sourceUrl, onOpenJav, onOpenSource }: CrawlSourceRailProps) {
+export function CrawlSourceRail({ sourceUrl, activeSource, onSelectSource, onOpenSource }: CrawlSourceRailProps) {
   return (
     <aside className="flex w-16 shrink-0 flex-col items-center gap-1 border-r border-white/[0.06] bg-[#12131a] px-1.5 py-3 sm:w-20">
       <button
-        className={`${railButton} bg-white/[0.1] text-white`}
-        title="国产资源（麻豆区 / 糖心 / JVID 等）"
-        aria-current="page"
+        data-source="cn"
+        onClick={() => onSelectSource('cn')}
+        className={`${railButton} ${activeSource === 'cn' ? activeClass : idleClass}`}
+        title="国产资源：从源站抓取（麻豆区 / 糖心 / JVID 等）"
+        aria-current={activeSource === 'cn' ? 'page' : undefined}
       >
-        <Flame className="h-5 w-5 text-red-400" />
+        <Flame className={`h-5 w-5 ${activeSource === 'cn' ? 'text-red-400' : ''}`} />
         国产
       </button>
 
       <button
-        onClick={onOpenJav}
-        className={`${railButton} text-white/45 hover:bg-white/[0.06] hover:text-white/80`}
-        title="JAV 资源在「JAV」页签（JavBoss）里浏览与播放，点击前往"
+        data-source="jav"
+        onClick={() => onSelectSource('jav')}
+        className={`${railButton} ${activeSource === 'jav' ? activeClass : idleClass}`}
+        title="JAV 资源库：本地保存的番号与链接（书签脚本 / 粘贴导入）"
+        aria-current={activeSource === 'jav' ? 'page' : undefined}
       >
-        <Clapperboard className="h-5 w-5" />
+        <Clapperboard className={`h-5 w-5 ${activeSource === 'jav' ? 'text-red-400' : ''}`} />
         JAV
       </button>
 
@@ -37,7 +47,7 @@ export function CrawlSourceRail({ sourceUrl, onOpenJav, onOpenSource }: CrawlSou
         <button
           data-action="source"
           onClick={onOpenSource}
-          className={`${railButton} text-white/45 hover:bg-white/[0.06] hover:text-white/80`}
+          className={`${railButton} ${idleClass}`}
           title={`源站设置（当前：${sourceUrl || '未配置'}）`}
         >
           <Globe className="h-5 w-5" />

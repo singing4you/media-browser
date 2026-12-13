@@ -18,6 +18,8 @@ interface CrawlDetailModalProps {
   // 搜索结果显示作品属于哪个角色；点一下跳到该角色的全部作品
   roleName?: string
   onOpenRole?: () => void
+  // 链接类型的叫法：国产源是「磁力」，JAV 库里可能是 ed2k，传「链接」
+  linkLabel?: string
 }
 
 export function CrawlDetailModal({
@@ -29,6 +31,7 @@ export function CrawlDetailModal({
   onClose,
   roleName = '',
   onOpenRole,
+  linkLabel = '磁力',
 }: CrawlDetailModalProps) {
   const { backdropProps, dialogProps } = useBackdropDismiss(onClose)
 
@@ -112,9 +115,11 @@ export function CrawlDetailModal({
           </dl>
 
           <div className="mt-5">
-            <h3 className="text-xs font-medium text-white/60">磁力链接</h3>
+            <h3 className="text-xs font-medium text-white/60">{linkLabel}链接</h3>
             {video.magnets.length === 0 ? (
-              <p className="mt-2 text-xs text-white/30">源站上这个作品的下载区是空的，没有磁力链接</p>
+              <p className="mt-2 text-xs text-white/30">
+                {linkLabel === '磁力' ? '源站上这个作品的下载区是空的，没有磁力链接' : '这部作品没有保存任何链接'}
+              </p>
             ) : (
               <div className="mt-2 space-y-2">
                 {video.magnets.map((magnet) => {
@@ -135,7 +140,7 @@ export function CrawlDetailModal({
                             </>
                           ) : (
                             <>
-                              <Copy className="h-3 w-3" /> 复制磁力
+                              <Copy className="h-3 w-3" /> 复制{linkLabel}
                             </>
                           )}
                         </button>

@@ -277,3 +277,49 @@ export interface CrawlBulkStatus {
   error?: string
   lastExport: { roles: number; videos: number; magnets: number; bytes: number; exportedAt: number } | null
 }
+
+// ============ JAV 资源库（本地保存的番号与链接）============
+
+export interface JavLink {
+  type: 'magnet' | 'ed2k'
+  url: string
+  // 磁力：40 位大写十六进制 BTIH；ed2k：32 位小写哈希（没有则为空）
+  infoHash: string
+  label: string
+  // 字节数（磁力取 xl，ed2k 取链接里的 size），未知为 0
+  size: number
+}
+
+export interface JavLibraryItem {
+  // 库内主键：番号（没有番号时是来源页面地址）
+  key: string
+  code: string
+  title: string
+  cover: string
+  actors: string[]
+  date: string
+  source: string
+  links: JavLink[]
+  addedAt: number
+  updatedAt: number
+}
+
+export interface JavLibraryResponse {
+  success: boolean
+  items: JavLibraryItem[]
+  // 库内作品数 / 链接数（不受 q 过滤影响）
+  total: number
+  links: number
+}
+
+export interface JavImportResult {
+  success: boolean
+  // 本次新增 / 合并到的作品数，addedLinks = 本次新增的链接数
+  imported: number
+  updated: number
+  addedLinks: number
+  skipped: number
+  total: number
+  links: number
+  error?: string
+}

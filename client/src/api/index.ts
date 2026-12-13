@@ -23,6 +23,8 @@ import type {
   CrawlSourceProbe,
   CrawlBulkStatus,
   CrawlLibraryResponse,
+  JavLibraryResponse,
+  JavImportResult,
 } from './types'
 
 // ============ 模块内专用：统一 fetch 包装 ============
@@ -400,4 +402,41 @@ export function stopBulkCrawl(): Promise<CrawlBulkStatus | null> {
 // 手动把已抓取的数据导出到仓库 crawl-library/
 export function exportCrawlLibrary(): Promise<{ roles: number; videos: number; magnets: number; bytes: number } | null> {
   return apiPost('/api/crawl/library/export', undefined, null)
+}
+
+// ============ JAV 资源库（本地保存的番号与链接）============
+
+// 全部作品（可带关键词）；失败抛错，页面要展示原因
+export async function fetchJavLibrary(query = ''): Promise<JavLibraryResponse> {
+  const res = await fetch(`${API_BASE}/api/jav/videos${query ? `?q=${encodeURIComponent(query)}` : ''}`)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`)
+  return data as JavLibraryResponse
+}
+
+// 粘贴文本导入（一行一条或整段复制的内容）。用 text/plain 发送：后端对这种请求体放开到 5MB
+export async function importJavText(text: string): Promise<JavImportResult> {
+  const res = await fetch(`${API_BASE}/api/jav/import`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: text,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`)
+  return data as JavImportResult
+}
+
+export function deleteJavItem(key: string): Promise<boolean> {
+  return apiSend(`/api/jav/videos/${encodeURIComponent(key)}`, { method: 'DELETE' })
+}
+
+export function clearJavLibrary(): Promise<boolean> {
+  return apiSend('/api/jav/videos', { method: 'DELETE' })
+}
+
+// 书签脚本源码（资源页展示给用户复制成书签）
+export async function fetchJavBookmarklet(): Promise<string> {
+  const res = await fetch(`${API_BASE}/api/jav/bookmarklet`)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.text()
 }

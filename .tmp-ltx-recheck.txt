@@ -1,0 +1,69 @@
+=== 电影页 HTML token 统计 ===
+  magnet:: 0
+  magnet%3A: 0
+  btih: 0
+  ed2k: 0
+  bWFnbmV0: 0
+  复制: 0
+  copy: 0
+  ssr-links: 0
+  ssr-dl: 0
+  data-link: 0
+  data-copy: 0
+  含 复制/copy 的标签:
+  所有 data-* 属性: data-ssr
+
+=== JS /assets/index-EkyOGgdx.js len=589201 ===
+
+--- 人机验证 yI( 的调用点 ---
+,H(zw,{onSort:Bn,onResume:Vn}),H(ES),H(PS)],64))}}),[[`__scopeId`,`data-v-8a5c1b49`]]),mI=`https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit`,hI=null;function gI(){return window.turnstile?Promise.resolve(window.turnstile):hI??=new Promise((e,t)=>{let n=document.createElement(`script`);n.src=mI,n.async=!0,n.onload=()=>window.turnstile?e(window.turnstile):t(Error(`no turnstile`)),n.onerror=()=>{hI=null,n.remove(),t(Error(`script failed`))},document.head.append(n)})}async function _I(e){try{return(await gc(`${Dc}/api/verify`,{method:`POST`,credentials:`include`,headers:{"Content-Type":`application/json`},body:JSON.stringify({token:e})})).ok}catch{return!1}}var vI=2;function yI(e,t,n){e.innerHTML=`<div class="boot human-check"><div class="hc-widget"></div><p class="hc-err" role="alert" hidden></p><button type="button" hidden></button></div>`;let r=e.querySelector(`.hc-widget`),i=e.querySelector(`.hc-err`),a=e.querySelector(`button`);a.textContent=q(`app.retry`),a.addEventListener(`click`,()=>yI(e,t,n),{once:!0});let o=e=>{i.textContent=e,i.hidden=!1,a.hidden=!1};gI().then(e=>{let i=``,a=0,s=()=>a>=vI?!1:(a++,e.reset(i),!0);i=e.render(r,{sitekey:t,action:`gate`,theme
+-----
+!0,n.onload=()=>window.turnstile?e(window.turnstile):t(Error(`no turnstile`)),n.onerror=()=>{hI=null,n.remove(),t(Error(`script failed`))},document.head.append(n)})}async function _I(e){try{return(await gc(`${Dc}/api/verify`,{method:`POST`,credentials:`include`,headers:{"Content-Type":`application/json`},body:JSON.stringify({token:e})})).ok}catch{return!1}}var vI=2;function yI(e,t,n){e.innerHTML=`<div class="boot human-check"><div class="hc-widget"></div><p class="hc-err" role="alert" hidden></p><button type="button" hidden></button></div>`;let r=e.querySelector(`.hc-widget`),i=e.querySelector(`.hc-err`),a=e.querySelector(`button`);a.textContent=q(`app.retry`),a.addEventListener(`click`,()=>yI(e,t,n),{once:!0});let o=e=>{i.textContent=e,i.hidden=!1,a.hidden=!1};gI().then(e=>{let i=``,a=0,s=()=>a>=vI?!1:(a++,e.reset(i),!0);i=e.render(r,{sitekey:t,action:`gate`,theme:`dark`,callback:async e=>{if(await _I(e))return n();o(q(`app.gateFailed`)),s()},"error-callback":()=>{o(q(`app.gateFailed`))},"expired-callback":()=>{s()||o(q(`app.gateFailed`))}})},()=>o(q(`app.gateScript`)))}var bI=document.getElementById(`app`),xI=bI.innerHTML;function SI(){let e=document.getElementById(`__LTX_INIT__`
+-----
+{...t.firstPage,items:[]},`default`,!0);return}let i=TI(e);if(!e.movie&&!e.lists&&!e.list&&!e.similar&&!e.actor&&t?.mode===`home`&&!t.gated){tl(t.firstPage),i?.isDefault?EI(t.firstPage,`catalog-matched`,!0):EI({...t.firstPage,items:[]},`default`,!0);return}let a=!!document.documentElement.dataset.ssr;a&&bI.childElementCount||(bI.innerHTML=xI),bI.classList.remove(`ready`);let o;o=e.movie?il(e.movie).then(e=>({firstPage:e,bootMode:`movie`})):i&&!i.isDefault?rl(i.query).then(t=>({firstPage:t,bootMode:e.genres.every(e=>e in Mc)?`catalog-matched`:`default`})):nl().then(e=>({firstPage:e,bootMode:`default`})),o.then(({firstPage:e,bootMode:t})=>EI(e,t,a),e=>{if(e.reason===`verify`&&e.sitekey)return yI(bI,e.sitekey,DI);bI.innerHTML=`<div class="boot" role="alert"><p></p><button type="button"></button></div>`;let t=e.status?q(`app.loadFailed`,{status:e.status}):q(`app.offline`);bI.querySelector(`p`).textContent=q(`app.checkNetwork`,{msg:t}),bI.querySelector(`button`).textContent=q(`app.retry`),bI.querySelector(`button`).addEventListener(`click`,()=>DI())})}if(wI())DI();else{bI.innerHTML=``;let e=Fs({render:()=>oo(PS,{onAccepted:()=>{e.unmount(),DI()}})});e.mount(bI)}
+-----
+
+--- 会话建立：/api/crypto/session 调用点 ---
+`svg`;if(typeof MathMLElement==`function`&&e instanceof MathMLElement)return`mathml`}function Ls(e){return g(e)?document.querySelector(e):e}var Rs=`（未知女优）`,zs=[`24h`,`7d`,`30d`],Bs=[`24h`,`7d`,`30d`],Vs=`/api/crypto/session`,Hs=`X-LTX-Session`,Us=`X-LTX-Request`,Ws=`ltx-api-response-v1`,Gs=new TextEncoder;function Ks(e){let t=Gs.encode(e);return t.buffer instanceof ArrayBuffer?t:new Uint8Array(t)}function qs(e,t,n,r,i,a){return Ks(JSON.stringify([Ws,e,t,n.toUpperCase(),r,i,a]))}function Js(e){return Ks(`${Ws}:${e}`)}var Ys=1e4,Xs=15e3,Zs=`ltx.transport.v1:`,Qs=new Set([`image/jpeg`,`image/png`,`image/gif`,`image/webp`,`image/avif`,`image/bmp`]),$s=[`content-length`,`content-encoding`,`transfer-encoding`,`etag`,`content-md5`,`digest`,`content-digest`,`repr-digest`],ec=new TextDecoder(`utf-8`,{fatal:!0});function tc(e){let t=``;for(let n of e)t+=String.fromCharCode(n);return btoa(t).replace(/\+/g,`-`).replace(/\//g,`_`).replace(/=+$/,``)}function nc(e){if(typeof e!=`string`||!/^[A-Za-z0-9_-]+$/.test(e)||e.length%4==1)throw Error(`Invalid encrypted response`);let t=atob(e.replace(/-/g,`
+-----
+=await crypto.subtle.generateKey({name:`ECDH`,namedCurve:`P-256`},!1,[`deriveBits`]);ic(a);let s=tc(new Uint8Array(await crypto.subtle.exportKey(`raw`,o.publicKey)));ic(a);let c=await e(new Request(r+Vs,{method:`POST`,credentials:i,signal:a,headers:{"Content-Type":`application/json`},body:JSON.stringify({v:1,publicKey:s})}));if(ic(a),!c.ok)return{response:c};let l=await c.json();if(ic(a),l.v!==1||typeof l.sid!=`string`||!l.sid||!Number.isFinite(l.expiresAt)||l.expiresAt<=Date.now())throw Error(`Invalid session response`);let u=nc(l.publicKey),d=nc(l.salt);if(u.length!==65||d.length!==32)throw Error(`Invalid session response`);let f=await crypto.subtle.importKey(`raw`,u,{name:`ECDH`,namedCurve:`P-256`},!1,[]);ic(a);let p=await crypto.subtle.deriveBits({name:`ECDH`,public:f},o.privateKey,256);ic(a);let m=await crypto.subtle.importKey(`raw`,p,`HKDF`,!1,[`deriveKey`]);ic(a);let h;if(n){let e=await crypto.subtle.deriveKey({name:`HKDF`,hash:`SHA-256`,salt:d,info:Js(l.sid)},m,{name:`AES-GCM`,length:256},!0,[`decrypt`]);ic(a);let n=new Uint8Array(await crypto.subtle.exportKey(`raw`,e));ic(a)
+-----
+
+--- 数据接口：模板字符串里的 /api/ ---
+/api/crypto/session
+/api/verify
+/api/export
+/api/evidence
+/api/submissions
+/api/comments?code=${encodeURIComponent(e)}&client=${encodeURIComponent(t)}
+/api/comments
+/api/comments/like
+/api/me/migrate
+/api/me/state?since=${encodeURIComponent(String(J.cursor))}
+/api/me/sync
+/api/auth/me
+/api/auth/sync-code/rotate
+/api/auth/sync-code
+/api/auth/profile
+/api/auth/recover
+/api/auth/sessions/revoke
+/api/auth/logout
+/api/lists?${t.toString()}
+/api/lists/${encodeURIComponent(e)}${i}
+/api/lists
+/api/lists/update
+/api/lists/items
+/api/lists/delete
+/api/lists/like
+/api/feedback
+
+--- 含 movies / actors / links 的路径片段 ---
+  /api/movies: 0
+  /api/actors: 0
+  /api/links: 0
+  /api/items: 5
+  /api/library: 0
+  /api/search: 0
+  /api/home: 0
+  fetch: edentials`?`include`:e.crossOrigin===`anonymous`?`omit`:`same-origin`,t}function n(e){if(e.ep)return;e.ep=!0;let n=t(e);fetch(e.href,n)}})();function e(e){let t=Object.create(null);for(let n of e.split(`,`))t[n]=1;return e=>e in t}var t={},n=[],r=()=>{},i=()=>!1,a=e=>e.charCodeAt(0)===111&&e.charCodeAt(1)===110&&(e.charCodeAt(2)>122||e.charCodeAt(2)<97),o=e=>e.startsWith(`onUpd
+  fetch: :256},!1,[`decrypt`]);return{sid:n.sid,key:i,expiresAt:n.expiresAt}}catch{fc(e);return}}function hc(e=(e,t)=>globalThis.fetch(e,t),t={}){let n=!!t.persist,r=new Map;async function i(t,r,i,a){let o=await crypto.subtle.generateKey({name:`ECDH`,namedCurve:`P-256`},!1,[`deriveBits`]);ic(a);let s=tc(new Uint8Array(await crypto.subtle.exportKey(`raw`,o.publicKey)));ic(a);let c=await 

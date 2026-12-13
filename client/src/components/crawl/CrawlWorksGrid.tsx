@@ -29,6 +29,10 @@ interface CrawlWorksGridProps {
   roleName?: string
   onOpenRole?: (video: WorksVideo) => void
   emptyText?: string
+  // 链接类型的叫法：国产源是「磁力」，JAV 库里可能是 ed2k
+  linkLabel?: string
+  // 传入后在多选条里显示「删除所选」（JAV 资源库用）
+  onDeleteSelected?: (videos: WorksVideo[]) => void
 }
 
 function readPref(key: string, fallback: string): string {
@@ -80,6 +84,8 @@ export function CrawlWorksGrid({
   roleName = '',
   onOpenRole,
   emptyText,
+  linkLabel = '磁力',
+  onDeleteSelected,
 }: CrawlWorksGridProps) {
   const [search, setSearch] = useState('')
   const [onlyWithMagnet, setOnlyWithMagnet] = useState(() => readPref(ONLY_WITH_MAGNET_KEY, '1') !== '0')
@@ -205,7 +211,7 @@ export function CrawlWorksGrid({
               }}
               className="h-3.5 w-3.5 accent-red-500"
             />
-            只看有磁力
+            只看有{linkLabel}
           </label>
 
           <select
@@ -250,7 +256,7 @@ export function CrawlWorksGrid({
             title="复制当前筛选结果里的全部磁力链接（一行一条）"
           >
             {copied === '__filtered__' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied === '__filtered__' ? '已复制' : `复制全部磁力 ${filteredMagnetCount}`}
+            {copied === '__filtered__' ? '已复制' : `复制全部${linkLabel} ${filteredMagnetCount}`}
           </button>
           <button
             data-action="export"
@@ -301,7 +307,7 @@ export function CrawlWorksGrid({
             className="flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-white/80 transition-colors hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-35"
           >
             {copied === '__selected__' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied === '__selected__' ? '已复制' : `复制磁力 ${selectedMagnetCount}`}
+            {copied === '__selected__' ? '已复制' : `复制${linkLabel} ${selectedMagnetCount}`}
           </button>
           <button
             onClick={() => exportCsv(selectedVideos, `${exportName}-已选`)}
@@ -324,6 +330,18 @@ export function CrawlWorksGrid({
           >
             清空
           </button>
+          {onDeleteSelected && (
+            <button
+              onClick={() => {
+                onDeleteSelected(selectedVideos)
+                setSelected(new Set())
+              }}
+              className="flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-red-300/90 transition-colors hover:bg-red-500/15"
+              title="从本地库里删除所选作品"
+            >
+              删除所选
+            </button>
+          )}
         </div>
       )}
 
@@ -336,6 +354,7 @@ export function CrawlWorksGrid({
           onToggle={() => toggle(detail.id)}
           onClose={() => setDetail(null)}
           roleName={roleName || detail.role?.name || ''}
+          linkLabel={linkLabel}
           onOpenRole={
             onOpenRole
               ? () => {

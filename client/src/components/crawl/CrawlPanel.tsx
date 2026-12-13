@@ -4,25 +4,43 @@
 // 与 JavBossPanel 一样是 fixed 覆盖层：切走只是 hidden，不卸载（抓取结果和选择状态都保留）。
 // 角色列表只在第一次切到本页签时才拉（见 useCrawl 的 active 参数），不影响首屏。
 import { useEffect, useState } from 'react'
-import { useMediaStore } from '../../lib/MediaContext'
 import { useCrawl } from '../../lib/store/useCrawl'
 import { exportCrawlLibrary } from '../../api'
-import { CrawlSourceRail } from './CrawlSourceRail'
+import { CrawlSourceRail, type CrawlSource } from './CrawlSourceRail'
 import { CrawlBrowse } from './CrawlBrowse'
 import { CrawlResults } from './CrawlResults'
 import { CrawlSourceDialog } from './CrawlSourceDialog'
 import { CrawlBulkBar } from './CrawlBulkBar'
+import { CrawlJavLibrary } from './CrawlJavLibrary'
+
+// 上次看的来源（刷新后不用重选）
+const SOURCE_KEY = 'mediatube.crawl.source.v1'
 
 export function CrawlPanel({ active }: { active: boolean }) {
-  const { setTab } = useMediaStore()
   const crawl = useCrawl(active)
   const [sourceDialogOpen, setSourceDialogOpen] = useState(false)
+  const [source, setSource] = useState<CrawlSource>(() => {
+    try {
+      return localStorage.getItem(SOURCE_KEY) === 'jav' ? 'jav' : 'cn'
+    } catch {
+      return 'cn'
+    }
+  })
   // 批量状态条：用户点「收起」后按本次任务的 startedAt 记住，新任务开始会重新出现
   const [bulkBarClosedFor, setBulkBarClosedFor] = useState(0)
   const [exportNote, setExportNote] = useState('')
   const { selectedRole } = crawl
   const bulk = crawl.bulk
-  const showBulkBar = Boolean(bulk && bulk.status !== 'idle' && bulkBarClosedFor !== bulk.startedAt)
+  const showBulkBar = source === 'cn' && Boolean(bulk && bulk.status !== 'idle' && bulkBarClosedFor !== bulk.startedAt)
+
+  const selectSource = (next: CrawlSource) => {
+    setSource(next)
+    try {
+      localStorage.setItem(SOURCE_KEY, next)
+    } catch {
+      /* 隐私模式写不了，忽略 */
+    }
+  }
 
   // 面板盖住视口时锁住底层页面滚动（与 JavBossPanel 一致）
   useEffect(() => {
@@ -38,7 +56,8 @@ export function CrawlPanel({ active }: { active: boolean }) {
     <div className={`fixed inset-x-0 bottom-0 top-14 z-40 flex bg-[#161823] text-white ${active ? '' : 'hidden'}`}>
       <CrawlSourceRail
         sourceUrl={crawl.rolesMeta.sourceUrl}
-        onOpenJav={() => setTab('jav')}
+        activeSource={source}
+        onSelectSource={selectSource}
         onOpenSource={() => setSourceDialogOpen(true)}
       />
 
@@ -60,7 +79,9 @@ export function CrawlPanel({ active }: { active: boolean }) {
         )}
 
         <div className="min-w-0 flex-1 overflow-y-auto custom-scrollbar">
-          {selectedRole ? (
+          {source === 'jav' ? (
+            <CrawlJavLibrary />
+          ) : selectedRole ? (
             // key 随角色变化：换角色时选择、筛选、滚动位置全部重置
             <CrawlResults
               key={selectedRole.id || selectedRole.name}

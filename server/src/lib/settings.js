@@ -30,6 +30,9 @@ const DEFAULTS = {
   // 资源爬取：网络代理。'auto' = 自动（HTTPS_PROXY 环境变量 → Windows 系统代理），
   // 'direct' = 强制直连，其他值 = 指定 HTTP 代理地址（如 http://127.0.0.1:7890）
   crawlProxyUrl: 'auto',
+  // JAV 资源库：允许用书签脚本往本机导入链接的站点来源（逗号分隔的 http(s) 源；'*' = 不限）。
+  // 防止别的网站在用户浏览时偷偷往本机写数据
+  javImportOrigins: 'https://ltxlib.dpdns.org',
 }
 
 // -----------------------------------------------------------------------------
@@ -56,6 +59,7 @@ function sanitize(raw) {
     if (raw.crawlSourceUrl !== undefined) out.crawlSourceUrl = String(raw.crawlSourceUrl ?? '').trim()
     if (raw.crawlCoverHosts !== undefined) out.crawlCoverHosts = String(raw.crawlCoverHosts ?? '').trim()
     if (raw.crawlProxyUrl !== undefined) out.crawlProxyUrl = String(raw.crawlProxyUrl ?? '').trim() || 'auto'
+    if (raw.javImportOrigins !== undefined) out.javImportOrigins = String(raw.javImportOrigins ?? '').trim()
   }
   return out
 }
@@ -167,6 +171,19 @@ export function updateSettings(patch) {
       }
       next.crawlProxyUrl = raw
     }
+  }
+  if ('javImportOrigins' in patch) {
+    const origins = String(patch.javImportOrigins ?? '')
+      .split(/[,，\s]+/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+    for (const origin of origins) {
+      if (origin === '*') continue
+      if (!/^https?:\/\/[^/\s]+$/i.test(origin)) {
+        throw new Error(`导入来源必须是站点源（如 https://ltxlib.dpdns.org）或 *：${origin}`)
+      }
+    }
+    next.javImportOrigins = origins.join(',')
   }
   persist(next)
   return { ...next }

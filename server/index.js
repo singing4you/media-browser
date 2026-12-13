@@ -8,6 +8,16 @@ import app from './src/app.js';
 import { syncWithDatabase } from './src/lib/scanner.js';
 import { ensureJavBossStarted, stopJavBoss } from './src/lib/javboss.js';
 
+// 兜底：本地服务不因为一次偶发的文件/网络错误整体退出（Windows 读盘偶发
+// 「UNKNOWN: unknown error, read」、移动硬盘临时掉线等）。必须打印完整 Error（含堆栈），
+// 否则下次还是没法定位；这两个事件只记日志、进程继续跑。
+process.on('uncaughtException', (error) => {
+  console.error('[Server] Uncaught exception（服务继续运行）：', error);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server] Unhandled rejection（服务继续运行）：', reason);
+});
+
 // 启动前清理端口占用
 try {
   const output = execSync(`netstat -ano | findstr :${config.port}`, { shell: 'cmd.exe', encoding: 'utf8' });

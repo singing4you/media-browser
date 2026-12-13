@@ -79,6 +79,10 @@ async function main() {
         pageErrors.push(text)
         console.log('PAGE ERROR:', text)
       }
+      // 删除类操作会弹 window.confirm：自动确认
+      if (msg.method === 'Page.javascriptDialogOpening') {
+        void send('Page.handleJavaScriptDialog', { accept: true })
+      }
     }
     const send = (method, params = {}) =>
       new Promise((res) => {
@@ -136,7 +140,7 @@ async function main() {
     await send('Page.navigate', { url: TARGET_URL })
     check('页面加载完成', await waitFor(`document.readyState === 'complete' && document.body.innerText.includes('MediaTube')`, 30000, 'app loaded'))
     // 清掉上次的选中角色与视图偏好，保证每次从「角色网格」开始
-    await evaluate(`(() => { for (const k of ['mediatube.crawl.role.v1','mediatube.crawl.onlyWithMagnet.v1','mediatube.crawl.viewMode.v1']) localStorage.removeItem(k) })()`)
+    await evaluate(`(() => { for (const k of ['mediatube.crawl.role.v1','mediatube.crawl.onlyWithMagnet.v1','mediatube.crawl.viewMode.v1','mediatube.crawl.source.v1']) localStorage.removeItem(k) })()`)
     await send('Page.reload')
     await waitFor(`document.readyState === 'complete' && document.body.innerText.includes('MediaTube')`, 30000, 'app reloaded')
     await sleep(1200)
@@ -467,6 +471,62 @@ async function main() {
     await send('Emulation.clearDeviceMetricsOverride')
     await sleep(400)
     await shot('08-layout-1600.png')
+
+    // ---- 14) JAV 来源：粘贴导入 / 书签脚本面板 / 详情 / 删除 ----
+    // 用带 ZZTEST 前缀的测试番号，结束前删掉，不在真实库里留数据
+    await evaluate(`fetch('/api/jav/videos/ZZTEST-001', { method: 'DELETE' }).then(() => true)`)
+    await click(`[data-source="jav"]`)
+    check('切到 JAV 来源', await waitFor(`[...document.querySelectorAll('h1')].some(h => h.innerText.includes('JAV 资源库'))`, 5000, 'jav library'))
+    const emptyFirst = await evaluate(`document.body.innerText.includes('还没有保存任何 JAV 作品')`)
+    if (!emptyFirst) {
+      // 库里有用户自己的数据时不做删除类验证，只验证列表能显示
+      console.log('SKIP  JAV 导入 / 删除验证：本地库非空，避免动用户数据')
+    } else {
+      await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.innerText.includes('粘贴导入')); b && b.click() })()`)
+      await sleep(300)
+      const typed = await evaluate(`(() => {
+        const t = document.querySelector('textarea[placeholder*="粘贴 magnet"]')
+        if (!t) return false
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set
+        setter.call(t, 'magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=ZZTEST-001.mp4\\ned2k://|file|ZZTEST-001.avi|1073741824|0123456789abcdef0123456789abcdef|/')
+        t.dispatchEvent(new Event('input', { bubbles: true }))
+        return true
+      })()`)
+      check('粘贴导入面板可输入', typed)
+      await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.innerText.trim() === '导入'); b && b.click() })()`)
+      const imported = await waitFor(`document.querySelectorAll('[data-video-id]').length === 1`, 10000, 'imported card')
+      check('粘贴导入后出现作品卡片', imported)
+      const javText = await evaluate(`document.body.innerText`)
+      check('导入结果提示与番号归类', javText.includes('新增 1 部') && javText.includes('ZZTEST-001'), javText.match(/导入完成[^\n]*/)?.[0] || '')
+      await shot('09-jav-library.png')
+
+      // 帮助面板里显示书签脚本（javascript: 开头、指向本机导入接口）
+      await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.innerText.includes('怎么从 ltxlib 保存')); b && b.click() })()`)
+      const codeShown = await waitFor(
+        `(() => { const t = document.querySelector('textarea[readonly]'); return !!t && t.value.startsWith('javascript:') && t.value.includes('/api/jav/import') && !t.value.includes('\\n') })()`,
+        5000,
+        'bookmarklet code',
+      )
+      check('帮助面板显示可复制的书签脚本（单行 javascript:）', codeShown)
+
+      // 详情：链接类型标成 ed2k，标题是「链接」
+      await click(`[data-video-id]`)
+      const detail = await evaluate(`document.querySelector('[data-detail-modal]')?.innerText || ''`)
+      check('详情里显示「链接」与 ed2k 标注', detail.includes('链接') && detail.includes('ed2k') && detail.includes('ZZTEST-001'), detail.slice(0, 80).replace(/\s+/g, ' '))
+      await pressEscape()
+
+      // 多选 → 删除所选（confirm 自动确认）→ 回到空状态
+      await click(`[data-video-id] [data-select]`)
+      await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.innerText.trim() === '删除所选'); b && b.click() })()`)
+      check('删除所选后回到空状态', await waitFor(`document.body.innerText.includes('还没有保存任何 JAV 作品')`, 8000, 'empty after delete'))
+      await evaluate(`fetch('/api/jav/videos/ZZTEST-001', { method: 'DELETE' }).then(() => true)`)
+    }
+
+    // 切回国产来源
+    await click(`[data-source="cn"]`)
+    check('切回国产来源', await waitFor(`document.querySelectorAll('[data-role-id]').length > 0 || !!document.querySelector('[data-action="back"]')`, 5000, 'back to cn source'))
+
+    check('没有 JS 异常（全部流程结束后复查）', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '))
 
     console.log(`\nRESULT: pass=${pass} fail=${fail}`)
     if (fail > 0) process.exitCode = 1
