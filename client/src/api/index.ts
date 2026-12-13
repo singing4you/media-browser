@@ -25,6 +25,7 @@ import type {
   CrawlLibraryResponse,
   JavLibraryResponse,
   JavImportResult,
+  JavCollectStatus,
 } from './types'
 
 // ============ 模块内专用：统一 fetch 包装 ============
@@ -439,4 +440,17 @@ export async function fetchJavBookmarklet(): Promise<string> {
   const res = await fetch(`${API_BASE}/api/jav/bookmarklet`)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.text()
+}
+
+// 一键采集：后端拉起 / 结束浏览器自动化脚本（后端自己不访问 JAV 站点）
+export function fetchJavCollectStatus(): Promise<JavCollectStatus | null> {
+  return apiGet<JavCollectStatus | null>('/api/jav/collect/status', null)
+}
+
+export function startJavCollect(): Promise<JavCollectStatus | null> {
+  return apiPost<JavCollectStatus | null>('/api/jav/collect/start', undefined, null)
+}
+
+export function stopJavCollect(): Promise<JavCollectStatus | null> {
+  return apiPost<JavCollectStatus | null>('/api/jav/collect/stop', undefined, null)
 }

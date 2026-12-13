@@ -1,6 +1,6 @@
 // 资源页签的左侧来源栏（参考 JavBoss 的侧边导航）：
 // 「国产」= 从源站抓取（麻豆区等），「JAV」= 本地 JAV 资源库（书签脚本 / 粘贴保存的链接），
-// 底部是源站设置。将来接新来源只需在这里加一项。
+// 底部是源站设置（只对国产源显示）。将来接新来源只需在这里加一项。
 import { Clapperboard, Flame, Globe } from 'lucide-react'
 
 export type CrawlSource = 'cn' | 'jav'
@@ -43,7 +43,8 @@ export function CrawlSourceRail({ sourceUrl, activeSource, onSelectSource, onOpe
         JAV
       </button>
 
-      <div className="mt-auto w-full">
+      {/* 源站 / 代理只对国产源有意义：JAV 走浏览器自动化（地址固定在脚本里、代理走系统），不显示 */}
+      <div className={`mt-auto w-full ${activeSource === 'cn' ? '' : 'hidden'}`}>
         <button
           data-action="source"
           onClick={onOpenSource}

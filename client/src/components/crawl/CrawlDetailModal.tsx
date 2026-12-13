@@ -115,7 +115,7 @@ export function CrawlDetailModal({
           </dl>
 
           <div className="mt-5">
-            <h3 className="text-xs font-medium text-white/60">{linkLabel}链接</h3>
+            <h3 className="text-xs font-medium text-white/60">{linkLabel === '磁力' ? '磁力链接' : '链接'}</h3>
             {video.magnets.length === 0 ? (
               <p className="mt-2 text-xs text-white/30">
                 {linkLabel === '磁力' ? '源站上这个作品的下载区是空的，没有磁力链接' : '这部作品没有保存任何链接'}

@@ -84,7 +84,7 @@ Windows 下直接双击根目录的 `start_app.bat`（或 `启动 MediaTube.bat`
 
 「资源」页签是资源挑选与获取界面，落地页是**左边角色栏 + 右边作品网格**：一个搜索框同时搜角色和片名；点角色进入该角色的作品页；每部作品都带封面与磁力链接，可挑选、单条 / 批量复制、导出 CSV。只记录磁力链接，不下载任何视频文件。
 
-- **来源分类**：目前只有「国产」一个可用来源（麻豆区 / 糖心 / JVID 等，源站默认 `madouqu4.shop`）；「JAV」入口跳到已有的 JAV 页签（JavBoss）；以后接新来源只需在来源栏加一项。
+- **来源分类**：左侧来源栏「国产」= 从源站抓取（麻豆区 / 糖心 / JVID 等，源站默认 `madouqu4.shop`）；「JAV」= 本地 JAV 资源库（书签脚本 / 粘贴导入，见下文）；以后接新来源只需在来源栏加一项。
 - **源站地址随时可换**：来源栏底部「源站」→ 输入新地址 →「测试连接」（返回角色数量、延迟、示例）→「保存并切换」，保存即生效不用重启（存 `server/data/settings.json` 的 `crawlSourceUrl`）。角色列表与抓取结果按源站分别缓存，切换后重新抓即可。高级项里可手填「额外封面域名」（图片 CDN 换域名且还没抓到新封面时才需要）。
 - **角色栏**：按作品数倒序的**热门角色前 300 个**（源站共 2392 个标签，全量拉要一分多钟），第 1 页先返回、其余自动补齐；列表缓存 12 小时，过期时先显示旧数据并后台刷新。搜索框里输入角色名会过滤这一栏；找不到的角色**回车直接抓取**（或粘贴源站标签页地址），后端按 slug 精确查标签。窄屏（<1024px）没有侧栏，用一个角色下拉框代替。
 - **全部作品（落地页）**：右侧网格展示**本地已抓取的全部作品**（约 1.06 万部，同一部作品挂在多个角色标签下时按视频 id 去重），按发布日期倒序；卡片左上角标出所属角色。这是本地数据，打开页面就能看，不用回源站。
@@ -113,11 +113,24 @@ Windows 下直接双击根目录的 `start_app.bat`（或 `启动 MediaTube.bat`
 
 接口：`GET /api/crawl/roles`（热门角色第 1 页，`?refresh=1` 强制刷新）、`GET /api/crawl/roles/more`（补齐其余页）、`GET /api/crawl/videos`（本地已抓取的全部作品，落地页用它做本地搜索）、`GET /api/crawl/search?q=&limit=`（服务端按片名搜索，脚本 / 外部调用用）、`POST /api/crawl/start`（body `{ tagId }` 或 `{ name }`，可选 `refresh` 忽略缓存、`cacheOnly` 只查缓存）、`GET /api/crawl/jobs/:id?offset=N`（轮询进度与增量结果）、`GET /api/crawl/cover?url=`（封面代理，仅源站图片域名）、`POST /api/crawl/warm`（连接保温）、`POST /api/crawl/source/test`（测试源站地址）、`POST /api/crawl/bulk/start` / `GET /api/crawl/bulk/status` / `POST /api/crawl/bulk/stop`（一键爬取全部角色）、`POST /api/crawl/library/export`（导出 crawl-library/）。
 
+### JAV 资源库（书签脚本 / 粘贴导入）
+
+左侧来源栏的「JAV」是本地保存的 JAV 作品（番号 / 标题 / 女优 / 封面 / 磁力或 ed2k 链接），与「国产」共用同一套网格、详情、多选、复制与导出。
+
+- 链接来源只有两种：在浏览器里运行书签脚本（把 ltxlib 等站点页面上**已经显示出来**的链接存进来），或在界面里粘贴文本。**后端不访问任何 JAV 站点**——ltxlib 的链接只在它自己的加密接口里，`robots.txt` 禁止抓 `/api/`，评估见 [docs/crawl-tab/jav-sources.md](docs/crawl-tab/jav-sources.md)。
+- 书签脚本：资源页「JAV」→「怎么从 ltxlib 保存」里复制代码，做成书签；打开作品页点一下书签，再点页面上的「复制 ed2k / 复制链接」，链接就存进来了。在女优页之类的列表页，用页面自带的「批量操作 → 复制链接」可一次存下整页，脚本会按番号拆成多部作品。每次只处理当前页面，不自动翻页。ltxlib 的 CSP 不允许页面向本机发请求，脚本会自动开一个小窗口（本机桥接页 `/api/jav/bridge`）把数据交给后端；弹窗也被拦时改为复制到剪贴板。用法与边界见 [docs/crawl-tab/ltxlib-assistant.md](docs/crawl-tab/ltxlib-assistant.md)。
+- 粘贴导入：把链接文本（每行一条或整段复制的内容）贴进去，按链接名里的番号自动归类；同一番号多次导入会合并、链接不重复。
+- 封面：作品封面走共用的图片代理，库里封面用到的图床域名会自动放行（本机 / 内网地址不放行）。
+- 存储：`server/data/jav-library.json`（原子写）。接口：`GET /api/jav/videos?q=`（列表 / 搜索）、`POST /api/jav/import`（`{ items }` 或 `{ text }`，文本请求体上限 5MB）、`DELETE /api/jav/videos/:key`、`DELETE /api/jav/videos`（清空）、`GET /api/jav/bookmarklet`（书签脚本源码）。
+- 导入来源白名单：`server/data/settings.json` 的 `javImportOrigins`（默认 `https://ltxlib.dpdns.org`）。本机前端（localhost）与无 Origin 的本机请求始终放行，其他网站发来的导入一律 403。
+- 验证：`node scripts/verify-jav-library.mjs`（解析 / 归类 / 去重 / 接口）、`node scripts/verify-jav-bookmarklet.mjs`（在本地假作品页上跑书签脚本）。
+
 ![落地页：左侧角色栏 + 右侧全部作品](docs/crawl-tab/01-browse.png)
 ![一个搜索框同时搜角色和片名](docs/crawl-tab/09-title-search.png)
 ![作品封面网格：勾选、单条复制、多选条](docs/crawl-tab/02-results-grid.png)
 ![作品详情：大图 + 磁力链接](docs/crawl-tab/04-detail-modal.png)
 ![源站设置：换地址、测试连接](docs/crawl-tab/06-source-dialog.png)
+![JAV 资源库：粘贴导入的作品](docs/crawl-tab/09-jav-library.png)
 
 
 ## 配置（server/.env）
@@ -189,6 +202,8 @@ Windows 下直接双击根目录的 `start_app.bat`（或 `启动 MediaTube.bat`
 | `npm install` | 安装/同步全部依赖 |
 | `node scripts/verify-crawl-backend.mjs` | 资源抓取后端验证（本地 mock 源站，不依赖外网、不碰真实数据） |
 | `node scripts/verify-crawl-tab.mjs` | 资源页签交互验证（headless Chrome，含一次真实抓取，顺带更新 docs/crawl-tab 截图） |
+| `node scripts/verify-jav-library.mjs` | JAV 资源库验证（解析 / 归类 / 去重 / 导入接口；临时数据目录） |
+| `node scripts/verify-jav-bookmarklet.mjs` | 书签脚本验证（本地假作品页 + 无头 Chrome，不访问真实站点） |
 
 ## 目录结构
 
@@ -241,6 +256,7 @@ image-viewer/
 - 标签（按类型，`type=video|image`）：`GET /api/tags?type=`、`POST /api/tags/rename`、`DELETE /api/tags/:tagName?type=`
 - AI 自动打标签：`POST /api/auto-tag/suggest`（body 含 `paths`、`tags`、`allowNewTags`、`type`；`type='video'`（缺省）按视频路径，`type='image'` 按图片文件夹路径，其他值返回 400；返回标签建议不落库）、`POST /api/auto-tag/test`（测试 LLM 连通性）
 - 资源爬取（国产资源磁力）：`GET /api/crawl/roles`（热门角色第 1 页，`?refresh=1` 强制刷新）、`GET /api/crawl/roles/more`（补齐其余页）、`POST /api/crawl/start`（启动抓取任务，body `{ tagId }` 或 `{ name }`，可选 `refresh` / `cacheOnly`）、`GET /api/crawl/jobs/:id?offset=N`（轮询进度与增量结果）、`GET /api/crawl/cover?url=`（封面代理，仅源站图片域名）、`POST /api/crawl/warm`（连接保温）、`POST /api/crawl/source/test`（测试源站地址）
+- JAV 资源库：`GET /api/jav/videos?q=`、`POST /api/jav/import`、`DELETE /api/jav/videos/:key`、`DELETE /api/jav/videos`、`GET /api/jav/bookmarklet`
 - 其他：`GET /api/stream?path=`（支持 Range）、`GET /api/thumbnail?path=&size=`、`GET /api/frame?path=&t=`、`POST /api/scan`
 
 设置（`GET|PUT /api/settings`）新增 LLM 配置：`llmBaseUrl`（OpenAI 兼容 API 根地址，如 `https://api.deepseek.com`）、`llmModel`、`llmApiKey`。**API Key 只保存在服务端**（`server/data/settings.json`），接口与日志都不下发明文，只返回 `llmApiKeySet` 表示是否已配置；PUT 时不传 `llmApiKey` 表示保持原值，传 `''` 表示清除。资源页签的源站地址 `crawlSourceUrl`（默认 `https://madouqu4.shop`）、额外封面域名 `crawlCoverHosts`、网络代理 `crawlProxyUrl`（`auto` / `direct` / `http://127.0.0.1:7890`，默认 `auto`）也存在这里，在资源页的「源站」设置里改。

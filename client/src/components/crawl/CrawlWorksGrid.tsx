@@ -33,6 +33,10 @@ interface CrawlWorksGridProps {
   linkLabel?: string
   // 传入后在多选条里显示「删除所选」（JAV 资源库用）
   onDeleteSelected?: (videos: WorksVideo[]) => void
+  // 卡片封面显示方式 / 宽高比 / 网格列数：JAV 库用裁切放大 + 更少列（每张卡片更宽）
+  coverFit?: 'contain' | 'cover'
+  coverAspectClass?: string
+  gridClassName?: string
 }
 
 function readPref(key: string, fallback: string): string {
@@ -86,6 +90,9 @@ export function CrawlWorksGrid({
   emptyText,
   linkLabel = '磁力',
   onDeleteSelected,
+  coverFit = 'contain',
+  coverAspectClass = 'aspect-[16/10]',
+  gridClassName = 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6',
 }: CrawlWorksGridProps) {
   const [search, setSearch] = useState('')
   const [onlyWithMagnet, setOnlyWithMagnet] = useState(() => readPref(ONLY_WITH_MAGNET_KEY, '1') !== '0')
@@ -282,6 +289,9 @@ export function CrawlWorksGrid({
         onOpen={openVideo}
         onOpenDetail={(video) => setDetail(video)}
         onCopy={copy}
+        coverFit={coverFit}
+        coverAspectClass={coverAspectClass}
+        gridClassName={gridClassName}
       />
 
       {filtered.length === 0 && (
@@ -380,6 +390,9 @@ function CrawlWorksList({
   onOpen,
   onOpenDetail,
   onCopy,
+  coverFit,
+  coverAspectClass,
+  gridClassName,
 }: {
   items: WorksVideo[]
   viewMode: ViewMode
@@ -389,6 +402,9 @@ function CrawlWorksList({
   onOpen: (event: React.MouseEvent, video: WorksVideo) => void
   onOpenDetail: (video: WorksVideo) => void
   onCopy: (text: string, key: string) => void
+  coverFit: 'contain' | 'cover'
+  coverAspectClass: string
+  gridClassName: string
 }) {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const sentinelRef = useRef<HTMLDivElement>(null)
@@ -415,7 +431,7 @@ function CrawlWorksList({
   return (
     <>
       {viewMode === 'grid' ? (
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+        <div className={`mt-3 grid gap-3 ${gridClassName}`}>
           {visible.map((video) => (
             <CrawlCard
               key={video.id}
@@ -427,6 +443,8 @@ function CrawlWorksList({
               onOpen={onOpen}
               onOpenDetail={onOpenDetail}
               onCopy={onCopy}
+              coverFit={coverFit}
+              coverAspectClass={coverAspectClass}
             />
           ))}
         </div>

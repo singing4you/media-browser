@@ -38,6 +38,10 @@ interface CrawlCardProps {
   // 搜索结果显示每条来自哪个角色；不显示选择框时标签占左上角
   roleLabel?: string
   selectable?: boolean
+  // 封面显示：contain = 完整显示原图（国产源横竖混杂）；cover = 裁切放大（JAV 碟封是整张展开图，裁一部分更清楚）
+  coverFit?: 'contain' | 'cover'
+  // 封面区域的宽高比（Tailwind 完整类名，如 aspect-[4/3]）
+  coverAspectClass?: string
 }
 
 // 封面网格卡片：完整封面 + 选择框 + 标题 + 一键复制磁力
@@ -51,6 +55,8 @@ export function CrawlCard({
   onCopy,
   roleLabel = '',
   selectable = true,
+  coverFit = 'contain',
+  coverAspectClass = 'aspect-[16/10]',
 }: CrawlCardProps) {
   const magnet = video.magnets[0]
   const copyKey = magnet ? `${video.id}:${magnet.infoHash}` : ''
@@ -65,8 +71,8 @@ export function CrawlCard({
           : 'border-white/[0.06] bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.05]'
       }`}
     >
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-black/40">
-        <CrawlCover url={video.cover} variant="contain" />
+      <div className={`relative w-full overflow-hidden bg-black/40 ${coverAspectClass}`}>
+        <CrawlCover url={video.cover} variant={coverFit === 'cover' ? 'fill' : 'contain'} />
         {selectable && (
           <div className="absolute left-2 top-2">
             <SelectBox selected={selected} onToggle={() => onToggle(video.id)} />

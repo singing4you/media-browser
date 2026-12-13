@@ -323,3 +323,20 @@ export interface JavImportResult {
   links: number
   error?: string
 }
+
+// 一键采集（界面触发 scripts/jav-collect.mjs 的浏览器自动化）的进度
+export interface JavCollectStatus {
+  running: boolean
+  pid: number
+  // 本轮要采 / 已采成功的女优数（来自日志进度行）
+  total: number
+  done: number
+  // 最近采完的女优
+  current: string
+  etaMinutes: number
+  // 断点状态里累计已采的女优数
+  collected: number
+  lastLine: string
+  lastError: string
+  finished: boolean
+}

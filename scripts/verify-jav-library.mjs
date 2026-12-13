@@ -1,4 +1,4 @@
-﻿// JAV 资源库验证：解析 / 归类 / 去重 / 落盘（临时 DB_PATH，不碰真实数据）+ 导入接口的 HTTP 行为
+// JAV 资源库验证：解析 / 归类 / 去重 / 落盘（临时 DB_PATH，不碰真实数据）+ 导入接口的 HTTP 行为
 // 用法：node scripts/verify-jav-library.mjs
 import fs from 'node:fs'
 import os from 'node:os'
@@ -13,6 +13,7 @@ process.env.DB_PATH = path.join(tmp, 'test.db')
 // 动态导入：必须在设置 DB_PATH 之后再加载（配置与存储目录都跟着 DB_PATH 走）
 const lib = await import(pathToFileURL(path.join(root, 'server/src/lib/jav-library.js')).href)
 const { updateSettings } = await import(pathToFileURL(path.join(root, 'server/src/lib/settings.js')).href)
+const { fetchCover } = await import(pathToFileURL(path.join(root, 'server/src/lib/madouqu.js')).href)
 
 let pass = 0
 let fail = 0
@@ -65,6 +66,56 @@ check('落盘后可重新读回', fs.existsSync(path.join(tmp, 'jav-library.json
 check('删除一部', lib.removeItem('miab-473') === 1 && lib.removeItem('miab-473') === 0 && lib.listItems().length === 2)
 check('清空', lib.clearItems() === 2 && lib.getStats().total === 0)
 
+// 批量：一条记录里的链接属于多部作品（列表页「复制全部链接」）→ 按番号拆开，页面目录补全标题 / 封面等
+const batch = lib.importItems(
+  [
+    {
+      title: '三上悠亞',
+      links: [
+        'ed2k://|file|AAA-001.avi|1073741824|0123456789abcdef0123456789abcdef|/',
+        'magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&dn=BBB-002.mp4',
+        'magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&dn=没有番号的文件.mp4',
+      ],
+    },
+  ],
+  {
+    source: 'https://example.com/?actor=x',
+    catalog: [{ code: 'AAA-001', title: '作品A', cover: 'https://cdn.example.com/a.jpg', actors: ['三上悠亞'], date: '2020-12-04' }],
+  },
+)
+const batchItems = lib.listItems()
+const aaa = batchItems.find((i) => i.code === 'AAA-001')
+const bbb = batchItems.find((i) => i.code === 'BBB-002')
+const rest = batchItems.find((i) => i.code === '')
+check(
+  '批量导入按番号拆成多条（认不出番号的归到来源页面）',
+  batch.imported === 3 && aaa?.links.length === 1 && bbb?.links.length === 1 && rest?.links.length === 1 && rest.key === 'https://example.com/?actor=x',
+  `${JSON.stringify(batch)} keys=${batchItems.map((i) => i.key).join(' | ')}`,
+)
+check(
+  '页面目录补全标题 / 封面 / 女优 / 日期，且不用列表页标题',
+  batch.enriched === 1 && aaa?.title === '作品A' && aaa?.cover === 'https://cdn.example.com/a.jpg' && aaa?.actors.join() === '三上悠亞' && aaa?.date === '2020-12-04' && bbb?.title === 'BBB-002' && batchItems.every((i) => i.title !== '三上悠亞'),
+  JSON.stringify({ aaa: aaa && { title: aaa.title, cover: aaa.cover, actors: aaa.actors, date: aaa.date }, bbb: bbb && { title: bbb.title } }),
+)
+lib.clearItems()
+
+// 批量复制的内容里，链接名没带番号，但每部作品前面有一行标题：按「链接之前最近的番号」归类
+const byContext = lib.importItems(
+  [
+    {
+      links: ['ed2k://|file|第一部的文件.avi|1073741824|0123456789abcdef0123456789abcdef|/', 'magnet:?xt=urn:btih:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&dn=second.mp4'],
+      text: 'AAA-001 作品A\ned2k://|file|第一部的文件.avi|1073741824|0123456789abcdef0123456789abcdef|/\nBBB-002 作品B\nmagnet:?xt=urn:btih:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&dn=second.mp4',
+    },
+  ],
+  { source: 'https://example.com/?actor=y' },
+)
+check(
+  '链接名没番号时，按复制内容里前一行标题的番号归类',
+  byContext.imported === 2 && lib.listItems('AAA-001').length === 1 && lib.listItems('BBB-002').length === 1,
+  `${JSON.stringify(byContext)} keys=${lib.listItems().map((i) => i.key).join(' | ')}`,
+)
+lib.clearItems()
+
 // ---------------- HTTP 行为 ----------------
 const express = (await import('express')).default
 const cors = (await import('cors')).default
@@ -104,6 +155,13 @@ const blocked = await call('/api/jav/import', {
 })
 check('非白名单来源被拒绝（403）', blocked.status === 403 && (await blocked.json()).success === false, `status=${blocked.status}`)
 
+const fromApp = await call('/api/jav/import', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', origin: 'http://localhost:5173' },
+  body: JSON.stringify({ items: [{ code: 'APP-001', links: [`magnet:?xt=urn:btih:${'C'.repeat(40)}&dn=APP-001.mp4`] }] }),
+})
+check('本机前端（localhost）发起的导入放行', fromApp.status === 200 && (await fromApp.json()).imported === 1)
+
 const local = await call('/api/jav/import', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
@@ -124,6 +182,47 @@ check('列表接口按关键词过滤', listed.success && listed.items.length ==
 
 const removed = await (await call('/api/jav/videos/MIAB-473', { method: 'DELETE' })).json()
 check('删除接口', removed.success === true && removed.removed === 1)
+
+// 桥接页（书签脚本在站点 CSP 拦掉 fetch 时，用新窗口打开它 + postMessage 送数据）
+const bridge = await call('/api/jav/bridge')
+const bridgeText = await bridge.text()
+check(
+  '桥接页返回 HTML，且只接受白名单来源',
+  bridge.status === 200 &&
+    bridge.headers.get('content-type').includes('text/html') &&
+    bridgeText.includes('jav-bridge-ready') &&
+    bridgeText.includes(JSON.stringify('https://ltxlib.dpdns.org')) &&
+    bridgeText.includes('event.origin') &&
+    !bridge.headers.get('content-security-policy'),
+  `status=${bridge.status} len=${bridgeText.length}`,
+)
+
+// JAV 作品的封面走共用的图片代理：库里封面用到的图床域名要放行，本机 / 内网地址不能放行（防 SSRF）
+await call('/api/jav/import', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    items: [
+      { code: 'COVER-001', cover: 'https://cdn.example.com/a.jpg', links: [`magnet:?xt=urn:btih:${'D'.repeat(40)}&dn=COVER-001.mp4`] },
+      { code: 'COVER-002', cover: 'http://127.0.0.1:9/x.jpg', links: [MAGNET] },
+      { code: 'COVER-003', cover: 'http://192.168.1.1/x.jpg', links: [MAGNET] },
+    ],
+  }),
+})
+await call('/api/jav/videos')
+const coverStatus = async (url) => {
+  try {
+    await fetchCover(url)
+    return 'ok'
+  } catch (error) {
+    return error.status === 403 ? 'forbidden' : `network:${error.cause?.code || error.message}`
+  }
+}
+const publicCover = await coverStatus('https://cdn.example.com/a.jpg')
+check('库里的图床域名放行（不再是 403）', publicCover !== 'forbidden', publicCover)
+check('本机地址的封面被拒绝（403）', (await coverStatus('http://127.0.0.1:9/x.jpg')) === 'forbidden')
+check('内网地址的封面被拒绝（403）', (await coverStatus('http://192.168.1.1/x.jpg')) === 'forbidden')
+check('未登记的外部域名仍然拒绝', (await coverStatus('https://other.example.org/a.jpg')) === 'forbidden')
 
 server.close()
 console.log(`\nRESULT pass=${pass} fail=${fail}`)

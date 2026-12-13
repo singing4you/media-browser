@@ -882,6 +882,8 @@ export async function warmSource() {
 // =============================================================================
 
 const discoveredCoverHosts = new Set()
+// JAV 资源库里作品封面用的图片域名（书签脚本 / 粘贴导入带进来的），本机与内网地址一律不放行（防 SSRF）
+const javCoverHosts = new Set()
 
 function registerCoverHosts(hosts) {
   for (const host of hosts || []) {
@@ -896,12 +898,38 @@ function extraCoverHosts() {
     .filter(Boolean)
 }
 
+// 本机 / 内网地址：不能因为「页面上带的封面地址」就允许代理去请求它们
+function isLocalOrPrivateHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '')
+  if (!host) return true
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return true
+  if (host === '::1' || host === '::' || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host)) return true
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+  if (!ipv4) return false
+  const [a, b] = [Number(ipv4[1]), Number(ipv4[2])]
+  return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+}
+
+/** 放行一批 JAV 作品封面地址所在的域名（读取 JAV 资源库时调用）；本机 / 内网地址会被忽略 */
+export function allowJavCoverUrls(urls) {
+  for (const raw of urls || []) {
+    try {
+      const url = new URL(String(raw))
+      if (!/^https?:$/.test(url.protocol) || isLocalOrPrivateHost(url.hostname)) continue
+      javCoverHosts.add(url.hostname.toLowerCase())
+    } catch {
+      /* 非法地址忽略 */
+    }
+  }
+}
+
 function isAllowedCoverHost(host) {
   const normalized = String(host || '').toLowerCase()
   if (!normalized) return false
   return (
     BUILTIN_COVER_HOSTS.has(normalized) ||
     discoveredCoverHosts.has(normalized) ||
+    javCoverHosts.has(normalized) ||
     extraCoverHosts().includes(normalized)
   )
 }
@@ -1342,11 +1370,14 @@ export async function fetchCover(rawUrl, { priority = 'high' } = {}) {
     candidates.push(url)
 
     let lastError = null
+    // 国产源站的图片有防盗链，要带源站 referer；JAV 库里的封面来自别的图床，不带 referer 更稳
+    const headers = { 'user-agent': UA }
+    if (!javCoverHosts.has(url.hostname.toLowerCase())) headers.referer = `${getSourceUrl()}/`
     for (const candidate of candidates) {
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
           const response = await fetch(candidate.toString(), {
-            headers: { 'user-agent': UA, referer: `${getSourceUrl()}/` },
+            headers,
             dispatcher: img,
             signal: AbortSignal.timeout(18_000),
           })
