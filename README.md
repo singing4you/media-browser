@@ -79,6 +79,20 @@ Windows 下直接双击根目录的 `start_app.bat`（或 `启动 MediaTube.bat`
 ![JAV 页签](docs/jav-tab/jav-tab.png)
 ![JavBoss 未启动时的提示](docs/jav-tab/jav-offline.png)
 
+### 麻豆视频 / 麻豆模特（JAV 页签内的两栏）
+
+JAV 页签顶部多了三个子页签：**JavBoss / 麻豆视频 / 麻豆模特**（JavBoss 的 iframe 常驻，切到另外两栏只是隐藏，不重新加载）。
+
+- **麻豆模特**：按资源站的角色（模特）分组，卡片显示封面、作品数、本地已匹配到的视频数；点进去是该模特的作品列表，每部作品带封面、日期、分类、资源站链接和本地已匹配到的文件名。
+- **麻豆视频**：本地扫描到的视频逐条列出，显示匹配到的资源站作品 / 模特 / 置信度；可以按「已匹配 / 未匹配」筛选、按文件名 / 标题 / 模特搜索；右上角「重新削刮」重新跑一遍匹配。
+- 削刮是**纯本地字符串匹配**：把 `video_files` 的文件名 + 上级目录，和已抓取的资源站作品标题做字符二元组（bigram）倒排 + Dice 相似度；模特优先取路径里出现的角色名，否则用命中作品的角色名。**不访问资源站**。
+- 结果存 `server/data/madou-matches.json`（和数据库同目录，不进仓库）；接口：`GET /api/madou/models`、`GET /api/madou/works?role=`、`GET /api/madou/matches?filter=`、`POST /api/madou/scan`。
+- 验证：`node scripts/verify-madou.mjs`（临时 DB + 临时资源站缓存，不碰真实数据）。
+
+![JAV 页签里的麻豆模特](docs/crawl-tab/10-jav-madou-models.png)
+![模特的作品与本地匹配](docs/crawl-tab/11-jav-madou-model-works.png)
+![麻豆视频：本地视频的削刮结果](docs/crawl-tab/12-jav-madou-videos.png)
+
 
 ## 资源页签（国产资源磁力链接）
 

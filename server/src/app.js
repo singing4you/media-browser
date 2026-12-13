@@ -1,5 +1,5 @@
 // =============================================================================
-// 应用构建器：中间件 + 路由注册
+// 搴旂敤鏋勫缓鍣細涓棿浠?+ 璺敱娉ㄥ唽
 // =============================================================================
 
 import express from 'express';
@@ -14,16 +14,17 @@ import autoTagRoutes from './routes/auto-tag.js';
 import javBossRoutes from './routes/javboss.js';
 import crawlRoutes from './routes/crawl.js';
 import javLibraryRoutes from './routes/jav-library.js';
+import madouRoutes from './routes/madou.js';
 
 const app = express();
 
 // =============================================================================
-// 全局中间件
+// 鍏ㄥ眬涓棿浠?
 // =============================================================================
 
-// JAV 资源库导入（浏览器书签脚本从 https 站点发到本机 http://127.0.0.1）：
-// 文本请求体单独放开到 5MB（全局 JSON 解析只有 100KB），并放行 Chrome 的私有网络预检。
-// 必须放在 cors / express.json 之前：OPTIONS 预检由 cors 直接应答，这里先把响应头加上。
+// JAV 璧勬簮搴撳鍏ワ紙娴忚鍣ㄤ功绛捐剼鏈粠 https 绔欑偣鍙戝埌鏈満 http://127.0.0.1锛夛細
+// 鏂囨湰璇锋眰浣撳崟鐙斁寮€鍒?5MB锛堝叏灞€ JSON 瑙ｆ瀽鍙湁 100KB锛夛紝骞舵斁琛?Chrome 鐨勭鏈夌綉缁滈妫€銆?
+// 蹇呴』鏀惧湪 cors / express.json 涔嬪墠锛歄PTIONS 棰勬鐢?cors 鐩存帴搴旂瓟锛岃繖閲屽厛鎶婂搷搴斿ご鍔犱笂銆?
 app.use('/api/jav/import', (req, res, next) => {
   res.setHeader('Access-Control-Allow-Private-Network', 'true');
   next();
@@ -39,7 +40,7 @@ app.use(cors({
 app.use(express.json());
 
 // =============================================================================
-// 注册路由
+// 娉ㄥ唽璺敱
 // =============================================================================
 
 videoRoutes(app);
@@ -52,5 +53,6 @@ autoTagRoutes(app);
 javBossRoutes(app);
 crawlRoutes(app);
 javLibraryRoutes(app);
+madouRoutes(app);
 
 export default app;

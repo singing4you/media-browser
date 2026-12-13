@@ -8,12 +8,21 @@ import { ExternalLink, Power, RefreshCw, WifiOff } from 'lucide-react'
 import { JAVBOSS_URL } from '../../config'
 import { startJavBoss } from '../../api'
 import { Spinner } from '../home/Spinner'
+import { MadouModelsPanel, MadouVideosPanel } from './MadouPanel'
 
 type ProbeState = 'idle' | 'probing' | 'online' | 'offline'
+type JavTab = 'javboss' | 'videos' | 'models'
+
+const JAV_TABS: { id: JavTab; label: string }[] = [
+  { id: 'javboss', label: 'JavBoss' },
+  { id: 'videos', label: '麻豆视频' },
+  { id: 'models', label: '麻豆模特' },
+]
 
 export function JavBossPanel({ active }: { active: boolean }) {
   // 第一次切到 JAV 页签后才挂载，之后常驻（切走只是 display:none，不卸载 iframe）
   const [mounted, setMounted] = useState(active)
+  const [tab, setTab] = useState<JavTab>('javboss')
   const [probe, setProbe] = useState<ProbeState>('idle')
   const [loaded, setLoaded] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
@@ -23,7 +32,9 @@ export function JavBossPanel({ active }: { active: boolean }) {
   const wasOffline = useRef(false)
 
   useEffect(() => {
-    if (active) setMounted(true)
+    if (!active) return
+    const timer = window.setTimeout(() => setMounted(true), 0)
+    return () => window.clearTimeout(timer)
   }, [active])
 
   // 探测 JavBoss 是否可达：跨域 no-cors 请求只关心"能不能连上"（不读响应内容）。
@@ -51,7 +62,11 @@ export function JavBossPanel({ active }: { active: boolean }) {
 
   // 第一次切到 JAV 页签时探测一次
   useEffect(() => {
-    if (mounted && probe === 'idle') check()
+    if (!mounted || probe !== 'idle') return
+    const timer = window.setTimeout(() => {
+      void check()
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [mounted, probe, check])
 
   // 定时探测：离线时 5 秒重试（启动后自动加载），在线时也每 5 秒复查（JavBoss 崩了能及时回到提示层）
@@ -89,25 +104,50 @@ export function JavBossPanel({ active }: { active: boolean }) {
   const showLoading = !offline && !loaded
 
   return (
-    <div className={`fixed inset-x-0 bottom-0 top-14 z-40 bg-white ${active ? '' : 'hidden'}`}>
-      <iframe
-        key={reloadKey}
-        src={JAVBOSS_URL}
-        title="JavBoss"
-        className="w-full h-full border-0 bg-white"
-        allowFullScreen
-        allow="autoplay; fullscreen; clipboard-read; clipboard-write"
-        onLoad={() => setLoaded(true)}
-      />
+    <div className={`fixed inset-x-0 bottom-0 top-14 z-40 flex flex-col bg-white ${active ? '' : 'hidden'}`}>
+      {/* 页签内子导航：JavBoss 原页面 / 麻豆视频 / 麻豆模特 */}
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-white/10 bg-[#161823] px-3">
+        {JAV_TABS.map((item) => (
+          <button
+            key={item.id}
+            onClick={() => setTab(item.id)}
+            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              tab === item.id ? 'bg-white/15 text-white' : 'text-white/45 hover:bg-white/[0.06] hover:text-white/75'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+        <span className="ml-auto text-[11px] text-white/25">
+          {tab === 'javboss' ? 'JavBoss 自带界面' : '本地扫描视频 ↔ 资源站作品（只读本地，不访问资源站）'}
+        </span>
+      </div>
 
-      {showLoading && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#161823] text-white/60">
-          <Spinner />
-          <span className="ml-2 text-xs">正在加载 JavBoss…</span>
-        </div>
-      )}
+      <div className="relative min-h-0 flex-1">
+        <iframe
+          key={reloadKey}
+          src={JAVBOSS_URL}
+          title="JavBoss"
+          className={`h-full w-full border-0 bg-white ${tab === 'javboss' ? '' : 'hidden'}`}
+          allowFullScreen
+          allow="autoplay; fullscreen; clipboard-read; clipboard-write"
+          onLoad={() => setLoaded(true)}
+        />
 
-      {offline && (
+        {tab !== 'javboss' && (
+          <div className="absolute inset-0 overflow-hidden bg-[#161823]">
+            {tab === 'videos' ? <MadouVideosPanel active={active} /> : <MadouModelsPanel active={active} />}
+          </div>
+        )}
+
+        {tab === 'javboss' && showLoading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#161823] text-white/60">
+            <Spinner />
+            <span className="ml-2 text-xs">正在加载 JavBoss…</span>
+          </div>
+        )}
+
+        {tab === 'javboss' && offline && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#161823] p-4 text-white">
           <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.04] p-6 text-center">
             <WifiOff className="mx-auto mb-3 h-8 w-8 text-white/35" />
@@ -145,7 +185,8 @@ export function JavBossPanel({ active }: { active: boolean }) {
             </div>
           </div>
         </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }

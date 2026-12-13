@@ -26,6 +26,10 @@ import type {
   JavLibraryResponse,
   JavImportResult,
   JavCollectStatus,
+  MadouModelsResponse,
+  MadouWorksResponse,
+  MadouMatchesResponse,
+  MadouScanResult,
 } from './types'
 
 // ============ 模块内专用：统一 fetch 包装 ============
@@ -453,4 +457,35 @@ export function startJavCollect(): Promise<JavCollectStatus | null> {
 
 export function stopJavCollect(): Promise<JavCollectStatus | null> {
   return apiPost<JavCollectStatus | null>('/api/jav/collect/stop', undefined, null)
+}
+
+// ============ 麻豆削刮（本地视频 ↔ 资源站作品 / 模特）============
+
+async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, init)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error((data as { error?: string }).error || `HTTP ${res.status}`)
+  return data as T
+}
+
+export function fetchMadouModels(q = ''): Promise<MadouModelsResponse> {
+  return apiJson<MadouModelsResponse>(`/api/madou/models${q ? `?q=${encodeURIComponent(q)}` : ''}`)
+}
+
+export function fetchMadouWorks(role: string, q = ''): Promise<MadouWorksResponse> {
+  const params = new URLSearchParams()
+  if (role) params.set('role', role)
+  if (q) params.set('q', q)
+  const suffix = params.toString()
+  return apiJson<MadouWorksResponse>(`/api/madou/works${suffix ? `?${suffix}` : ''}`)
+}
+
+export function fetchMadouMatches(filter = 'all', q = ''): Promise<MadouMatchesResponse> {
+  const params = new URLSearchParams({ filter })
+  if (q) params.set('q', q)
+  return apiJson<MadouMatchesResponse>(`/api/madou/matches?${params.toString()}`)
+}
+
+export function scanMadou(): Promise<MadouScanResult> {
+  return apiJson<MadouScanResult>('/api/madou/scan', { method: 'POST' })
 }

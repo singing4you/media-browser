@@ -340,3 +340,58 @@ export interface JavCollectStatus {
   lastError: string
   finished: boolean
 }
+
+// ============ 麻豆削刮（本地视频 ↔ 资源站作品 / 模特）============
+
+export interface MadouModel {
+  role: string
+  works: number
+  cover: string
+  actors: string[]
+  categories: string[]
+  latest: string
+  localCount: number
+}
+
+export interface MadouWork extends CrawlVideo {
+  role?: string
+  roleId?: number | null
+  local: { path: string; name: string; model: string }[]
+}
+
+export interface MadouMatchItem {
+  path: string
+  name: string
+  size: number
+  score: number
+  matched: boolean
+  model: string
+  work: MadouWork | null
+}
+
+export interface MadouModelsResponse {
+  success: boolean
+  models: MadouModel[]
+  total: number
+}
+
+export interface MadouWorksResponse {
+  success: boolean
+  works: MadouWork[]
+  total: number
+}
+
+export interface MadouMatchesResponse {
+  success: boolean
+  items: MadouMatchItem[]
+  total: number
+  stats: { videos: number; matched: number; unmatched: number }
+  updatedAt: number
+}
+
+export interface MadouScanResult {
+  success: boolean
+  videos: number
+  matched: number
+  unmatched: number
+}

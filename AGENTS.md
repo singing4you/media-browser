@@ -13,6 +13,11 @@
   - `javboss/` 是 JavBoss 上游源码的**原封不动副本**（不参与本仓库构建与启动；升级时整目录替换，不要在里面做本地修改）。`JAV` 页签的完整说明见 README「JAV 页签（内嵌 JavBoss）」
   - 实现：`client/src/components/jav/JavBossPanel.tsx`——在 `pages/Home.tsx` 顶层常驻渲染，用 `fixed` 覆盖在头部下方；切走页签只是 `display:none`，**iframe 不卸载**（保留 JavBoss 内的浏览位置与登录态）。`TabSwitch` / `MediaContext` 的页签类型是 `MediaTab = 'videos' | 'images' | 'jav' | 'crawl'`（`crawl` 见下面「资源页签」条目）；JAV 页签下头部隐藏媒体库搜索 / 标签筛选 / 洗牌等入口
   - 是否可达用跨域 `fetch(..., { mode: 'no-cors' })` 探测 `JAVBOSS_URL/healthz`（只看能否连上）：未启动时显示提示，并每 5 秒自动重试；恢复在线后需 remount iframe 才能离开浏览器错误页
+  - **麻豆视频 / 麻豆模特两栏**（`components/jav/JavBossPanel.tsx` 的子导航 + `components/jav/MadouPanel.tsx`）：
+    - JAV 页签顶部三个子页签 JavBoss / 麻豆视频 / 麻豆模特；JavBoss iframe 常驻，切到另外两栏只隐藏（别改成卸载重载）
+    - 数据全在本地：`server/src/lib/madou-library.js` 把 `video_files`（文件名 + 上级目录）和已抓取的资源站作品（`listLibraryVideos()`）做匹配——标题归一化后字符二元组倒排 + Dice 相似度，文件名包含完整标题直接给 0.95；模特优先取路径里出现的角色名，否则用命中作品的角色名。**削刮不访问资源站**（只是本地字符串匹配）
+    - 结果存 `server/data/madou-matches.json`（和 DB 同目录、原子写、不进仓库）；接口 `GET /api/madou/models|works|matches`、`POST /api/madou/scan`（路由 `routes/madou.js`）
+    - 改匹配算法 / 归一化后跑 `node scripts/verify-madou.mjs`（临时 DB + 临时资源站缓存）
   - 地址默认在 `client/src/config.ts` 的 `JAVBOSS_URL`，可用 `client/.env` 的 `VITE_JAVBOSS_URL` 覆盖；用 `localhost` 而不是 `127.0.0.1`，以便复用浏览器里已登录 `localhost:8655` 的 Cookie
   - JavBoss 网页播放器的「控制条只在鼠标到播放器底部时显示」是通过 `javboss-player-patch/`（独立 CSS + JS）注入到它构建产物 `D:\JavBoss\web\dist`（以及内置运行时 `javboss-runtime/web/dist`）的，不改 `javboss/` 源码；JavBoss 升级/重装后重跑 `apply.ps1`（备份/回滚见该目录 README）
   - **内置 JavBoss 运行时**：`javboss-runtime/` 是从已安装的 `D:\JavBoss` 复制过来的外部资源（exe + web/dist + internal + data，约 230MB，`.gitignore` 忽略、不进 git）。运行时本体另外通过 GitHub Release 分发（tag `javboss-runtime-2026.11.30` 的 `javboss-runtime-win64.zip`，约 70MB，不含 data/logs/temp；本地构建产物放 `release-assets/`，同样忽略）。`server/src/lib/javboss.js` 在后端启动时自动拉起它（先探测 `http://127.0.0.1:8655/healthz`，已有实例则复用；进程日志写 `logs/javboss.log`；后端退出时只关自己拉起的实例）；路由 `routes/javboss.js`（`GET /api/javboss/status`、`POST /api/javboss/start`），供 JAV 页签离线时的「启动 JavBoss」按钮使用。环境变量可覆盖 `JAVBOSS_RUNTIME_DIR` / `JAVBOSS_PORT` / `JAVBOSS_AUTO_START=0`
