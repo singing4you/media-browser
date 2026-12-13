@@ -221,12 +221,11 @@ export interface CrawlSearchItem extends CrawlVideo {
   role?: CrawlSearchRoleRef
 }
 
-export interface CrawlSearchResponse {
+// 全部已抓取作品（资源页落地页：本地筛选 / 搜索）
+export interface CrawlLibraryResponse {
   success: boolean
-  query: string
   total: number
-  roleCount: number
-  results: CrawlSearchItem[]
+  items: CrawlSearchItem[]
 }
 
 export type CrawlJobStatus = 'running' | 'done' | 'error'

@@ -141,43 +141,59 @@ async function main() {
     await waitFor(`document.readyState === 'complete' && document.body.innerText.includes('MediaTube')`, 30000, 'app reloaded')
     await sleep(1200)
 
-    // ---- 1) 进入资源页签：角色网格 ----
+    // ---- 1) 进入资源页签：左侧角色栏 + 右侧「全部作品」 ----
     await click(`button[title*="资源爬取"]`)
-    check('资源页签出现角色网格', await waitFor(`[...document.querySelectorAll('h1')].some(h => h.innerText.includes('国产资源'))`, 10000, 'role grid'))
+    check('资源页签出现国产资源页', await waitFor(`[...document.querySelectorAll('h1')].some(h => h.innerText.includes('国产资源'))`, 10000, 'crawl page'))
     const rolesLoaded = await waitFor(`document.querySelectorAll('[data-role-id]').length >= 100`, 120000, 'roles loaded')
-    check('热门角色已加载（≥100）', rolesLoaded, `roles=${await evaluate(`document.querySelectorAll('[data-role-id]').length`)}`)
+    check('角色栏已加载（≥100）', rolesLoaded, `roles=${await evaluate(`document.querySelectorAll('[data-role-id]').length`)}`)
+    const allWorks = await waitFor(`document.querySelectorAll('[data-video-id]').length >= 30`, 30000, 'all works grid')
+    const allInfo = await evaluate(`(() => ({
+      heading: [...document.querySelectorAll('h2')].map((h) => h.innerText.trim()).find((t) => t.includes('全部作品')) || '',
+      cards: document.querySelectorAll('[data-video-id]').length,
+      total: (document.body.innerText.match(/全部作品[\\s\\S]{0,20}?([\\d,]+)\\s*部/) || ['', ''])[1],
+      hasRoleChips: [...document.querySelectorAll('span[title^="来自角色"]')].length > 0,
+    }))()`)
+    check('落地页展示全部作品（片名网格）', allWorks && allInfo.heading.includes('全部作品') && allInfo.cards > 0, JSON.stringify(allInfo))
+    check('全部作品卡片带角色标签', allInfo.hasRoleChips)
     check('左侧来源栏有「国产 / JAV / 源站」', await evaluate(`(() => { const aside = document.querySelector('aside'); return !!aside && ['国产','JAV','源站'].every(t => aside.innerText.includes(t)) })()`))
     check('有「一键爬取全部角色」按钮', await evaluate(`!!document.querySelector('[data-action="bulk-start"]')`))
-    await shot('01-role-grid.png')
+    // 等首屏封面真正加载出来再截图（截图要进 docs）
+    await waitFor(
+      `[...document.querySelectorAll('[data-video-id] img')].filter((i) => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && i.complete && i.naturalWidth > 0 }).length >= 8`,
+      20000,
+      'browse covers',
+    )
+    await sleep(400)
+    await shot('01-browse.png')
 
-    // ---- 1.5) 按片名搜索（本地已抓取的作品，跨角色）----
-    await click(`[data-mode="title"]`)
+    // ---- 1.5) 一个搜索框同时过滤角色和片名 ----
     await click(`[data-search-input]`)
     await send('Input.insertText', { text: '空姐' })
+    await sleep(400)
     const titleSearchDone = await waitFor(
-      `(() => { const m = document.body.innerText.match(/「空姐」\\s*找到\\s*(\\d+)\\s*部作品，来自\\s*(\\d+)\\s*个角色/); return !!m && document.querySelectorAll('[data-video-id]').length > 0 })()`,
+      `document.body.innerText.includes('片名「空姐」') && document.querySelectorAll('[data-video-id]').length > 0`,
       15000,
       'title search results',
     )
     const titleInfo = await evaluate(`(() => {
-      const m = document.body.innerText.match(/「空姐」\\s*找到\\s*(\\d+)\\s*部作品，来自\\s*(\\d+)\\s*个角色/)
       const first = document.querySelector('[data-video-id]')
       return {
-        total: m ? Number(m[1]) : 0,
-        roles: m ? Number(m[2]) : 0,
+        heading: document.body.innerText.includes('片名「空姐」'),
         cards: document.querySelectorAll('[data-video-id]').length,
-        firstTitle: first?.querySelector('h3')?.innerText?.trim() || '',
+        titles: [...document.querySelectorAll('[data-video-id] h3')].map((h) => h.innerText),
+        roleMatches: document.querySelectorAll('[data-role-id]').length,
         roleChip: first?.querySelector('span[title^="来自角色"]')?.innerText?.trim() || '',
-        hasCopyAll: !!document.querySelector('[data-action="copy-all-search"]'),
+        hasCopyAll: !!document.querySelector('[data-action="copy-all"]'),
+        noRoleMatch: document.body.innerText.includes('没有匹配的角色'),
       }
     })()`)
-    check('按片名搜索返回结果（统计 + 卡片）', titleSearchDone && titleInfo.total > 0 && titleInfo.cards > 0, JSON.stringify(titleInfo))
-    check('搜索结果标题命中关键词', titleInfo.firstTitle.includes('空姐'), titleInfo.firstTitle)
+    check('搜索框同时过滤：片名结果 + 角色结果', titleSearchDone && titleInfo.heading && titleInfo.cards > 0, JSON.stringify({ cards: titleInfo.cards, roleMatches: titleInfo.roleMatches, noRoleMatch: titleInfo.noRoleMatch }))
+    check('片名结果标题命中关键词', titleInfo.titles.some((title) => title.includes('空姐')), titleInfo.titles.slice(0, 2).join(' | '))
     check('搜索结果带所属角色标签', Boolean(titleInfo.roleChip), `chip=${titleInfo.roleChip}`)
     check('搜索结果可「复制全部磁力」', titleInfo.hasCopyAll)
     await shot('09-title-search.png')
 
-    // 详情里点角色跳到该角色全部作品，再返回并切回角色模式
+    // 详情里点角色跳到该角色全部作品，再返回
     await click(`[data-video-id]`)
     await waitFor(`!!document.querySelector('[data-detail-modal]')`, 5000, 'search detail modal')
     const detailHasRole = await evaluate(`(() => { const el = document.querySelector('[data-detail-modal]'); return !!el && /角色/.test(el.innerText) })()`)
@@ -186,19 +202,15 @@ async function main() {
     const jumpedToRole = await waitFor(`!!document.querySelector('[data-action="back"]') && document.querySelectorAll('[data-video-id]').length > 0`, 15000, 'role results after jump')
     check('详情里点角色可跳到该角色全部作品', jumpedToRole)
     await click(`[data-action="back"]`)
-    await waitFor(`document.querySelectorAll('[data-role-id]').length > 0`, 10000, 'role grid back')
-    // 清空搜索并切回角色模式
-    await evaluate(`(() => { const input = document.querySelector('[data-search-input]'); const btn = input?.parentElement?.querySelector('button[title="清空"]'); btn?.click() })()`)
-    await click(`[data-mode="role"]`)
-    await sleep(300)
-    check('清空后回到角色网格', await evaluate(`document.querySelectorAll('[data-role-id]').length >= 100`))
+    await waitFor(`document.querySelectorAll('[data-role-id]').length > 0`, 10000, 'browse back')
+    check('返回后回到角色栏 + 全部作品', await evaluate(`document.querySelectorAll('[data-video-id]').length >= 30`))
 
     // ---- 2) 搜索并选择「辛尤里」 ----
-    await click(`input[placeholder*="搜索角色"]`)
+    await click(`[data-search-input]`)
     await send('Input.insertText', { text: '辛尤里' })
     await sleep(500)
     const matched = await evaluate(`[...document.querySelectorAll('[data-role-id]')].map(b => b.innerText.replace(/\\s+/g, ' ').trim())`)
-    check('搜索过滤出「辛尤里」', matched.length >= 1 && matched.every((t) => t.includes('辛尤里')), JSON.stringify(matched))
+    check('角色栏搜索过滤出「辛尤里」', matched.length >= 1 && matched.every((t) => t.includes('辛尤里')), JSON.stringify(matched))
     await click(`[data-role-id]`)
     // 列表每次渲染 60 条（滚动到底自动追加），所以这里只要求出现一批卡片
     const hasCards = await waitFor(`document.querySelectorAll('[data-video-id]').length >= 30`, 120000, 'crawl results')
@@ -330,8 +342,8 @@ async function main() {
 
     // ---- 11) 手动输入不存在的角色 ----
     await click(`[data-action="back"]`)
-    await waitFor(`document.querySelectorAll('[data-role-id]').length > 0`, 5000, 'back to role grid')
-    await click(`input[placeholder*="搜索角色"]`)
+    await waitFor(`document.querySelectorAll('[data-role-id]').length > 0`, 5000, 'back to browse')
+    await click(`[data-search-input]`)
     await send('Input.insertText', { text: '不存在的角色XYZ' })
     await sleep(400)
     const manualBtn = await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.innerText.includes('直接抓取')); return b ? b.innerText : '' })()`)

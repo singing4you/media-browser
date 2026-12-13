@@ -8,7 +8,7 @@ import { useMediaStore } from '../../lib/MediaContext'
 import { useCrawl } from '../../lib/store/useCrawl'
 import { exportCrawlLibrary } from '../../api'
 import { CrawlSourceRail } from './CrawlSourceRail'
-import { CrawlRoleGrid } from './CrawlRoleGrid'
+import { CrawlBrowse } from './CrawlBrowse'
 import { CrawlResults } from './CrawlResults'
 import { CrawlSourceDialog } from './CrawlSourceDialog'
 import { CrawlBulkBar } from './CrawlBulkBar'
@@ -73,7 +73,7 @@ export function CrawlPanel({ active }: { active: boolean }) {
               onStart={crawl.run}
             />
           ) : (
-            <CrawlRoleGrid
+            <CrawlBrowse
               roles={crawl.roles}
               loading={crawl.rolesLoading}
               loadingMore={crawl.rolesLoadingMore}
@@ -86,11 +86,10 @@ export function CrawlPanel({ active }: { active: boolean }) {
               bulkStarting={crawl.bulkStarting}
               onStartBulk={() => void crawl.startBulk()}
               onExport={async () => (await exportCrawlLibrary()) ?? null}
-              titleSearch={crawl.titleSearch}
-              titleSearching={crawl.titleSearching}
-              titleSearchError={crawl.titleSearchError}
-              onSearchTitles={(text) => void crawl.searchTitles(text)}
-              onClearTitleSearch={crawl.clearTitleSearch}
+              library={crawl.library}
+              libraryLoading={crawl.libraryLoading}
+              libraryError={crawl.libraryError}
+              onReloadLibrary={() => void crawl.loadLibrary(true)}
             />
           )}
         </div>

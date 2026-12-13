@@ -17,6 +17,7 @@ import {
   warmSource,
   describeNetworkError,
   searchCrawlVideos,
+  listLibraryVideos,
 } from '../lib/madouqu.js'
 import { startBulkCrawl, stopBulkCrawl, getBulkStatus } from '../lib/crawl-bulk.js'
 import { exportCrawlLibrary } from '../lib/crawl-export.js'
@@ -163,6 +164,11 @@ export default function (app) {
     const query = String(req.query.q || '').slice(0, 80)
     const limit = Number(req.query.limit) || 200
     res.json({ success: true, ...searchCrawlVideos(query, { limit }) })
+  }))
+
+  // 全部已抓取的作品（按发布日期倒序；资源页落地页拿去做本地筛选与搜索）
+  app.get('/api/crawl/videos', asyncHandler(async (req, res) => {
+    res.json({ success: true, ...listLibraryVideos() })
   }))
 
   // 启动抓取：body { tagId } 或 { name }（也接受直接粘贴的标签页 URL）

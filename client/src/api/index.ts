@@ -22,7 +22,7 @@ import type {
   CrawlJob,
   CrawlSourceProbe,
   CrawlBulkStatus,
-  CrawlSearchResponse,
+  CrawlLibraryResponse,
 } from './types'
 
 // ============ 模块内专用：统一 fetch 包装 ============
@@ -372,12 +372,12 @@ export async function testCrawlSource(url: string): Promise<CrawlSourceProbe> {
   return data as CrawlSourceProbe
 }
 
-// 按片名搜索已抓取的作品（也匹配女优 / 分类 / 角色名）
-export async function searchCrawlVideos(query: string, limit = 200): Promise<CrawlSearchResponse> {
-  const res = await fetch(`${API_BASE}/api/crawl/search?q=${encodeURIComponent(query)}&limit=${limit}`)
+// 全部已抓取的作品（按发布日期倒序；资源页落地页拿去做本地筛选与搜索）
+export async function fetchCrawlLibrary(): Promise<CrawlLibraryResponse> {
+  const res = await fetch(`${API_BASE}/api/crawl/videos`)
   const data = await res.json().catch(() => ({}))
   if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`)
-  return data as CrawlSearchResponse
+  return data as CrawlLibraryResponse
 }
 
 // ============ 一键爬取全部角色（慢速、可停止） ============

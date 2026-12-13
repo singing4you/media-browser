@@ -6,7 +6,7 @@ import {
   fetchCrawlRoles,
   fetchCrawlJob,
   fetchMoreCrawlRoles,
-  searchCrawlVideos,
+  fetchCrawlLibrary,
   startBulkCrawl,
   startCrawl,
   stopBulkCrawl,
@@ -20,14 +20,6 @@ import type {
   CrawlSearchItem,
   CrawlVideo,
 } from '../../api/types'
-
-// 按片名搜索的结果（跨全部已抓取角色）
-export interface CrawlTitleSearch {
-  query: string
-  total: number
-  roleCount: number
-  results: CrawlSearchItem[]
-}
 
 // 上次选的角色（切换页签/刷新后不用重选）
 const LAST_ROLE_KEY = 'mediatube.crawl.role.v1'
@@ -145,11 +137,35 @@ export function useCrawl(active: boolean) {
   const [bulk, setBulk] = useState<CrawlBulkStatus | null>(null)
   const [bulkError, setBulkError] = useState('')
   const [bulkStarting, setBulkStarting] = useState(false)
-  // 按片名搜索（跨全部已抓取作品）
-  const [titleSearch, setTitleSearch] = useState<CrawlTitleSearch | null>(null)
-  const [titleSearching, setTitleSearching] = useState(false)
-  const [titleSearchError, setTitleSearchError] = useState('')
-  const titleSearchSeq = useRef(0)
+  // 全部已抓取的作品（落地页「全部作品」网格 + 本地搜索）
+  const [library, setLibrary] = useState<CrawlSearchItem[]>([])
+  const [libraryLoading, setLibraryLoading] = useState(false)
+  const [libraryError, setLibraryError] = useState('')
+  const libraryLoadedRef = useRef(false)
+
+  // 全部作品：一次拉全量（后端内存索引；之后本地筛选/搜索不再走网络）
+  const loadLibrary = useCallback(async (force = false) => {
+    if (!force && libraryLoadedRef.current) return
+    setLibraryLoading(true)
+    setLibraryError('')
+    try {
+      const data = await fetchCrawlLibrary()
+      // 同一部作品可能挂在多个角色标签下：按视频 id 去重（保留日期倒序里先出现的）
+      const seen = new Set<number>()
+      const unique: CrawlSearchItem[] = []
+      for (const item of data.items) {
+        if (seen.has(item.id)) continue
+        seen.add(item.id)
+        unique.push(item)
+      }
+      setLibrary(unique)
+      libraryLoadedRef.current = true
+    } catch (err) {
+      setLibraryError(err instanceof Error ? err.message : '作品库加载失败')
+    } finally {
+      setLibraryLoading(false)
+    }
+  }, [])
 
   // 每次重新抓取/切换角色/卸载 +1：旧轮询循环发现 token 变了就自己退出，结果丢弃
   const runToken = useRef(0)
@@ -163,6 +179,8 @@ export function useCrawl(active: boolean) {
   const pollLoop = useCallback(async (jobId: string, token: number) => {
     // 任务刚结束时封面缓存可能还没启动，连续几次「没在缓存」就停止轮询
     let idlePolls = 0
+    // 任务结束后把新抓到的作品并进「全部作品」（只刷新一次）
+    let libraryRefreshed = false
     while (token === runToken.current) {
       await sleep(POLL_INTERVAL)
       if (token !== runToken.current) return
@@ -187,6 +205,10 @@ export function useCrawl(active: boolean) {
       }
 
       setRunning(false)
+      if (!libraryRefreshed) {
+        libraryRefreshed = true
+        void loadLibrary(true)
+      }
       if (result.status === 'error') setError(result.error || '抓取失败')
       if (result.coverCaching) {
         idlePolls = 0
@@ -197,7 +219,7 @@ export function useCrawl(active: boolean) {
       if (idlePolls >= 3) return
       await sleep(COVER_POLL_INTERVAL)
     }
-  }, [])
+  }, [loadLibrary])
 
   const resetResults = useCallback(() => {
     runToken.current += 1
@@ -281,7 +303,16 @@ export function useCrawl(active: boolean) {
       .then(() => (restored ? loadCache(restored) : undefined))
       .then(() => loadRoles(false))
       .then(() => loadMoreRoles())
-  }, [active, loadRoles, loadMoreRoles, loadCache])
+      .then(() => loadLibrary())
+  }, [active, loadRoles, loadMoreRoles, loadCache, loadLibrary])
+
+  // 一键爬取跑完：把新抓到的角色并进「全部作品」（只在 running → done 时刷新一次）
+  const lastBulkStatus = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const status = bulk?.status
+    if (status === 'done' && lastBulkStatus.current === 'running') void loadLibrary(true)
+    lastBulkStatus.current = status
+  }, [bulk?.status, loadLibrary])
 
   // 连接保温：资源页打开期间每 30 秒打一次，点「开始爬取」时不用重新握手
   useEffect(() => {
@@ -328,39 +359,6 @@ export function useCrawl(active: boolean) {
     } catch (err) {
       setBulkError(err instanceof Error ? err.message : '停止失败')
     }
-  }, [])
-
-  // 按片名搜索：请求有序号，慢的旧请求返回时直接丢弃（连续输入不会闪回旧结果）
-  const searchTitles = useCallback(async (text: string) => {
-    const query = text.trim()
-    if (!query) {
-      titleSearchSeq.current += 1
-      setTitleSearch(null)
-      setTitleSearchError('')
-      setTitleSearching(false)
-      return
-    }
-    const seq = ++titleSearchSeq.current
-    setTitleSearching(true)
-    setTitleSearchError('')
-    try {
-      const data = await searchCrawlVideos(query)
-      if (seq !== titleSearchSeq.current) return
-      setTitleSearch({ query: data.query, total: data.total, roleCount: data.roleCount, results: data.results })
-    } catch (err) {
-      if (seq !== titleSearchSeq.current) return
-      setTitleSearchError(err instanceof Error ? err.message : '搜索失败')
-      setTitleSearch({ query, total: 0, roleCount: 0, results: [] })
-    } finally {
-      if (seq === titleSearchSeq.current) setTitleSearching(false)
-    }
-  }, [])
-
-  const clearTitleSearch = useCallback(() => {
-    titleSearchSeq.current += 1
-    setTitleSearch(null)
-    setTitleSearchError('')
-    setTitleSearching(false)
   }, [])
 
   // 卸载时停掉轮询（面板常驻，正常不会触发；保险）
@@ -442,11 +440,10 @@ export function useCrawl(active: boolean) {
     bulkStarting,
     startBulk,
     stopBulk,
-    titleSearch,
-    titleSearching,
-    titleSearchError,
-    searchTitles,
-    clearTitleSearch,
+    library,
+    libraryLoading,
+    libraryError,
+    loadLibrary,
     reloadForNewSource,
   }
 }
