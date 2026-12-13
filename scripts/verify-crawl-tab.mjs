@@ -338,7 +338,35 @@ async function main() {
         await shot('07-live-crawl.png')
       }
     } else {
-      console.log('SKIP  真实抓取：角色列表里没有合适的未缓存角色')
+      // 全部角色都有缓存（一键爬取已经抓完）：用「重新抓取」走一遍真实轮询
+      const cachedRoleId = await evaluate(`(() => {
+        const roles = [...document.querySelectorAll('[data-role-id]')]
+          .map((b) => ({ id: Number(b.dataset.roleId), count: Number((b.innerText.match(/(\\d+) 部/) || [0, 0])[1]) }))
+          .filter((r) => r.count > 0 && r.count <= 45)
+          .sort((a, b) => a.count - b.count)
+        return roles[0] ? String(roles[0].id) : ''
+      })()`)
+      if (cachedRoleId) {
+        const t0 = Date.now()
+        await click(`[data-role-id="${cachedRoleId}"]`)
+        await waitFor(`document.querySelectorAll('[data-video-id]').length > 0`, 15000, 'cached results for refresh')
+        await click(`[data-action="start"]`)
+        const connectingShown = await waitFor(
+          `document.body.innerText.includes('正在连接源站') || document.body.innerText.includes('正在抓取')`,
+          5000,
+          'progress strip (refresh)',
+        )
+        check('缓存角色点「重新抓取」显示进度', connectingShown)
+        const finished = await waitFor(
+          `!document.body.innerText.includes('正在连接源站') && !document.body.innerText.includes('正在抓取') && document.querySelectorAll('[data-video-id]').length > 0`,
+          180000,
+          'refresh crawl finished',
+        )
+        check('重新抓取（真实走源站）完成', finished, `roleId=${cachedRoleId} 用时 ${((Date.now() - t0) / 1000).toFixed(1)}s`)
+        await shot('07-live-crawl.png')
+      } else {
+        console.log('SKIP  真实抓取：角色列表里没有合适的角色')
+      }
     }
 
     check('没有 JS 异常', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '))
