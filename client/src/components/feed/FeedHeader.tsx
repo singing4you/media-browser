@@ -21,8 +21,9 @@ export function FeedHeader({
 }) {
   const { currentTab, searchQuery, setSearch, shuffleRefreshing, shuffleRefresh, allUsedTags, settingsOpen, setSettingsOpen, setTagManagerOpen } = useMediaStore()
   const [searchFocused, setSearchFocused] = useState(false)
-  // JAV 页签只是内嵌 JavBoss（它有自己的搜索/筛选），媒体库的搜索、标签筛选等入口在此页签隐藏
-  const isJavTab = currentTab === 'jav'
+  // JAV 页签内嵌 JavBoss（有自己的搜索/筛选），资源页签是独立的爬取面板：
+  // 媒体库的搜索、标签筛选、洗牌等入口在这两个页签隐藏
+  const hideLibraryControls = currentTab === 'jav' || currentTab === 'crawl'
 
   return (
     <header className="sticky top-0 z-50 h-14 bg-[#161823]/85 backdrop-blur-xl flex items-center px-4 md:px-6 gap-3">
@@ -38,7 +39,7 @@ export function FeedHeader({
         <TabSwitch />
       </div>
 
-      {isJavTab ? (
+      {hideLibraryControls ? (
         <div className="flex-1" />
       ) : (
         <div className="flex-1 flex items-center justify-center">
@@ -69,7 +70,7 @@ export function FeedHeader({
       </div>
 
       {/* 随机刷新视频：只对视频 Tab 有意义，图片 / JAV Tab 下隐藏 */}
-      {!isJavTab && currentTab === 'videos' && (
+      {!hideLibraryControls && currentTab === 'videos' && (
         <button
           onClick={() => shuffleRefresh()}
           disabled={shuffleRefreshing}
@@ -83,7 +84,7 @@ export function FeedHeader({
       )}
 
       {/* 标签筛选（视频 Tab 显示视频标签；图片 Tab 显示图片文件夹标签；JAV Tab 隐藏） */}
-      {!isJavTab && (
+      {!hideLibraryControls && (
         <TagFilterDropdown
           tags={allUsedTags}
           selected={tagFilters}
@@ -94,7 +95,7 @@ export function FeedHeader({
       )}
 
       {/* 标签管理（视频 / 图片文件夹公共入口；JAV Tab 隐藏） */}
-      {!isJavTab && (
+      {!hideLibraryControls && (
         <button
           onClick={() => setTagManagerOpen(true)}
           className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors hover:bg-white/10 text-white/40"

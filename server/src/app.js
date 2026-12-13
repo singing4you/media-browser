@@ -12,6 +12,7 @@ import thumbnailRoutes from './routes/thumbnail.js';
 import settingsRoutes from './routes/settings.js';
 import autoTagRoutes from './routes/auto-tag.js';
 import javBossRoutes from './routes/javboss.js';
+import crawlRoutes from './routes/crawl.js';
 
 const app = express();
 
@@ -39,5 +40,6 @@ thumbnailRoutes(app);
 settingsRoutes(app);
 autoTagRoutes(app);
 javBossRoutes(app);
+crawlRoutes(app);
 
 export default app;

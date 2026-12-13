@@ -12,8 +12,8 @@ import { useFeedConfig, type ViewMode, type FeedCategory } from './store/useFeed
 
 export type { SortMode }
 
-// 主页顶部的视图页签：视频 / 图片 / JAV（JAV 页签内嵌 JavBoss 自己的 Web UI）
-export type MediaTab = 'videos' | 'images' | 'jav'
+// 主页顶部的视图页签：视频 / 图片 / JAV（内嵌 JavBoss）/ 资源（从麻豆区爬磁力链接）
+export type MediaTab = 'videos' | 'images' | 'jav' | 'crawl'
 
 interface MediaStore {
   // 视图与搜索（灯箱打开与否由 currentImage 是否为 null 决定）

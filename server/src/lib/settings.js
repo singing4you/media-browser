@@ -23,6 +23,13 @@ const DEFAULTS = {
   llmModel: '',
   // API Key 只保存在服务端（settings.json），任何接口都不下发明文，只返回是否已配置
   llmApiKey: '',
+  // 资源爬取：源站地址（站点换域名/镜像时随时改，角色/结果缓存按源站分开存）
+  crawlSourceUrl: 'https://madouqu4.shop',
+  // 资源爬取：额外允许代理的封面图域名（逗号分隔；站点图片 CDN 换域名时可手动补）
+  crawlCoverHosts: '',
+  // 资源爬取：网络代理。'auto' = 自动（HTTPS_PROXY 环境变量 → Windows 系统代理），
+  // 'direct' = 强制直连，其他值 = 指定 HTTP 代理地址（如 http://127.0.0.1:7890）
+  crawlProxyUrl: 'auto',
 }
 
 // -----------------------------------------------------------------------------
@@ -46,6 +53,9 @@ function sanitize(raw) {
     if (raw.llmBaseUrl !== undefined) out.llmBaseUrl = String(raw.llmBaseUrl ?? '').trim()
     if (raw.llmModel !== undefined) out.llmModel = String(raw.llmModel ?? '').trim()
     if (raw.llmApiKey !== undefined) out.llmApiKey = String(raw.llmApiKey ?? '').trim()
+    if (raw.crawlSourceUrl !== undefined) out.crawlSourceUrl = String(raw.crawlSourceUrl ?? '').trim()
+    if (raw.crawlCoverHosts !== undefined) out.crawlCoverHosts = String(raw.crawlCoverHosts ?? '').trim()
+    if (raw.crawlProxyUrl !== undefined) out.crawlProxyUrl = String(raw.crawlProxyUrl ?? '').trim() || 'auto'
   }
   return out
 }
@@ -114,6 +124,49 @@ export function updateSettings(patch) {
   if ('llmApiKey' in patch) {
     // PUT 里没有该字段 = 保持原 Key；传 '' = 清除
     next.llmApiKey = String(patch.llmApiKey ?? '').trim()
+  }
+  if ('crawlSourceUrl' in patch) {
+    const raw = String(patch.crawlSourceUrl ?? '').trim().replace(/\/+$/, '')
+    if (!raw) {
+      next.crawlSourceUrl = DEFAULTS.crawlSourceUrl
+    } else {
+      let parsed
+      try {
+        parsed = new URL(raw)
+      } catch {
+        throw new Error('源站地址必须是完整 URL（http:// 或 https:// 开头）')
+      }
+      if (!/^https?:$/.test(parsed.protocol)) throw new Error('源站地址只支持 http / https')
+      if (!parsed.hostname) throw new Error('源站地址缺少域名')
+      next.crawlSourceUrl = raw
+    }
+  }
+  if ('crawlCoverHosts' in patch) {
+    const hosts = String(patch.crawlCoverHosts ?? '')
+      .split(/[,，\s]+/)
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean)
+    for (const host of hosts) {
+      if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) throw new Error(`封面域名不合法：${host}`)
+    }
+    next.crawlCoverHosts = hosts.join(',')
+  }
+  if ('crawlProxyUrl' in patch) {
+    const raw = String(patch.crawlProxyUrl ?? '').trim()
+    if (!raw || raw === 'auto' || raw === 'direct') {
+      next.crawlProxyUrl = raw || 'auto'
+    } else {
+      let parsed
+      try {
+        parsed = new URL(raw)
+      } catch {
+        throw new Error('代理地址必须是完整 URL（如 http://127.0.0.1:7890）')
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error('只支持 HTTP 代理（http:// 或 https://）')
+      }
+      next.crawlProxyUrl = raw
+    }
   }
   persist(next)
   return { ...next }

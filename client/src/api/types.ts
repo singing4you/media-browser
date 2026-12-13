@@ -81,6 +81,13 @@ export interface AppSettings {
   effectiveTranscodeCacheDir: string
   // 扫描根目录（只读）：来自启动时读取的 .env 的 MEDIA_PATHS，改了要重启后端
   mediaPaths: string[]
+  // 资源爬取：源站地址（站点换域名/镜像时可在资源页随时改）
+  // 可选：播放页等处的兜底设置对象没有这两个字段，读取时按未配置处理
+  crawlSourceUrl?: string
+  // 资源爬取：额外允许代理的封面图域名（逗号分隔，通常留空自动发现即可）
+  crawlCoverHosts?: string
+  // 资源爬取：网络代理。auto = 自动（HTTPS_PROXY → Windows 系统代理）、direct = 直连、其他 = 指定 HTTP 代理
+  crawlProxyUrl?: string
   cache: {
     totalBytes: number
     fileCount: number
@@ -145,4 +152,110 @@ export interface JavBossRuntimeStatus {
   autoStart: boolean
   spawnedByUs: boolean
   pid: number | null
+}
+
+// ============ 资源爬取（麻豆区磁力链接） ============
+
+// 角色 = 站点上的一个女优标签（按作品数倒序取热门）
+export interface CrawlRole {
+  id: number
+  name: string
+  count: number
+  url: string
+}
+
+// 当前生效的代理（auto 模式会解析环境变量 / Windows 系统代理）
+export interface CrawlProxyStatus {
+  mode: 'auto' | 'custom' | 'direct'
+  source: 'env' | 'system' | 'setting' | 'direct'
+  url: string
+  active: boolean
+}
+
+export interface CrawlRolesResponse {
+  success: boolean
+  roles: CrawlRole[]
+  // 当前配置的源站地址（设置里可随时替换）
+  sourceUrl: string
+  // 当前生效的网络代理
+  proxy?: CrawlProxyStatus
+  // 已加载的角色数 / 站点角色总数 / 是否只加载了热门部分
+  total: number
+  siteTotal: number
+  truncated: boolean
+  // 只拿到第 1 页（前端应继续调 /api/crawl/roles/more 补齐）
+  hasMore: boolean
+  // 缓存已过期：先展示旧数据，后端在后台刷新
+  stale: boolean
+  fetchedAt: number
+  // 有分页请求失败时为 true（列表可能不全，可点刷新重试）
+  partial: boolean
+  error?: string
+}
+
+export interface CrawlMagnet {
+  url: string
+  infoHash: string
+  label: string
+}
+
+export interface CrawlVideo {
+  id: number
+  title: string
+  date: string
+  link: string
+  cover: string
+  category: string
+  models: string[]
+  magnets: CrawlMagnet[]
+}
+
+export type CrawlJobStatus = 'running' | 'done' | 'error'
+
+export interface CrawlJob {
+  id: string
+  tagId: number
+  name: string
+  status: CrawlJobStatus
+  // connecting = 还在等源站第一页；fetching = 已有结果在陆续返回
+  phase: 'connecting' | 'fetching' | 'done'
+  startedAt: number
+  total: number
+  done: number
+  error: string | null
+  cached: boolean
+  fetchedAt: number
+  // 抓取完成后后台缓存封面的进度（源站图片以后失效也能显示）
+  coverCaching: boolean
+  coverDone: number
+  coverTotal: number
+  // 增量结果：只有前端还没拿到的部分（offset 之后）
+  videos: CrawlVideo[]
+}
+
+// 源站连通性探测结果（源站设置里「测试连接」用）
+export interface CrawlSourceProbe {
+  success: boolean
+  sourceUrl: string
+  siteTotal: number
+  sample: CrawlRole[]
+  latencyMs: number
+}
+
+// 批量爬取（一键爬取全部角色）的状态
+export interface CrawlBulkStatus {
+  status: 'idle' | 'running' | 'done' | 'stopped' | 'error'
+  total: number
+  done: number
+  skipped: number
+  videos: number
+  magnets: number
+  errors: { role: string; error: string }[]
+  errorCount?: number
+  current: { id: number; name: string; done: number; total: number } | null
+  startedAt: number
+  elapsedMs: number
+  etaMs: number
+  error?: string
+  lastExport: { roles: number; videos: number; magnets: number; bytes: number; exportedAt: number } | null
 }

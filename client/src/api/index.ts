@@ -18,6 +18,10 @@ import type {
   AutoTagTarget,
   LlmTestResult,
   JavBossRuntimeStatus,
+  CrawlRolesResponse,
+  CrawlJob,
+  CrawlSourceProbe,
+  CrawlBulkStatus,
 } from './types'
 
 // ============ 模块内专用：统一 fetch 包装 ============
@@ -96,7 +100,7 @@ export function fetchSettings(): Promise<AppSettings | null> {
 
 // 更新设置；服务端校验失败时抛错（带服务端返回的错误信息），由调用方展示
 // llmApiKey：字段省略 = 保持原 Key；传 '' = 清除
-export async function updateSettings(patch: Partial<Pick<AppSettings, 'transcodeCacheEnabled' | 'transcodeCacheDir' | 'savePlaybackProgress' | 'autoTranscode' | 'llmBaseUrl' | 'llmModel'>> & { llmApiKey?: string }): Promise<AppSettings> {
+export async function updateSettings(patch: Partial<Pick<AppSettings, 'transcodeCacheEnabled' | 'transcodeCacheDir' | 'savePlaybackProgress' | 'autoTranscode' | 'llmBaseUrl' | 'llmModel' | 'crawlSourceUrl' | 'crawlCoverHosts' | 'crawlProxyUrl'>> & { llmApiKey?: string }): Promise<AppSettings> {
   const res = await fetch(`${API_BASE}/api/settings`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -300,4 +304,91 @@ export function fetchJavBossStatus(): Promise<JavBossRuntimeStatus | null> {
 // 手动启动内置 JavBoss（后端会等 healthz 就绪再返回，最长约 30 秒）
 export function startJavBoss(): Promise<JavBossRuntimeStatus | null> {
   return apiPost<JavBossRuntimeStatus | null>('/api/javboss/start', undefined, null)
+}
+
+// ============ 资源爬取（麻豆区等资源站磁力链接） ============
+
+// 热门角色（女优标签）列表：后端有 12 小时缓存，过期时先返回旧数据并后台刷新；
+// refresh=true 强制回源站刷新。失败时抛错（页面要展示具体原因：源站连不上等）
+export async function fetchCrawlRoles(refresh = false): Promise<CrawlRolesResponse> {
+  const res = await fetch(`${API_BASE}/api/crawl/roles${refresh ? '?refresh=1' : ''}`)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+  return data as CrawlRolesResponse
+}
+
+// 补齐第 2 页起的热门角色（前端在 hasMore 时自动调用）
+export async function fetchMoreCrawlRoles(): Promise<CrawlRolesResponse> {
+  const res = await fetch(`${API_BASE}/api/crawl/roles/more`)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+  return data as CrawlRolesResponse
+}
+
+// 启动抓取任务：按 tagId（下拉/网格里选的角色）或 name（手动输入 / 粘贴标签页地址）。
+//   cacheOnly=true：只查本地缓存，没有就返回 null（不触发抓取），用于选中角色后秒出缓存
+//   refresh=true：忽略缓存重新抓
+// 命中缓存时直接返回 done 状态的完整结果；否则返回 running 任务，需轮询 fetchCrawlJob
+export async function startCrawl(params: {
+  tagId?: number
+  name?: string
+  refresh?: boolean
+  cacheOnly?: boolean
+}): Promise<CrawlJob | null> {
+  const res = await fetch(`${API_BASE}/api/crawl/start`, post(params))
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`)
+  return (data.job as CrawlJob | null) ?? null
+}
+
+// 轮询任务：offset = 前端已拿到的视频数，只返回增量部分。
+// 任务不存在（后端重启 / 已被清理）时接口返回 404，这里统一返回 null
+export async function fetchCrawlJob(jobId: string, offset: number): Promise<CrawlJob | null> {
+  const start = Math.max(0, Math.floor(offset))
+  const data = await apiGet<{ job?: CrawlJob } | null>(
+    `/api/crawl/jobs/${encodeURIComponent(jobId)}?offset=${start}`,
+    null,
+  )
+  return data?.job ?? null
+}
+
+// 封面统一走后端代理（站点图片有防盗链，直接引用可能 403）
+export function crawlCoverUrl(url: string): string {
+  return `${API_BASE}/api/crawl/cover?url=${encodeURIComponent(url)}`
+}
+
+// 连接保温：资源页打开期间每 30 秒调一次，让后端到源站的连接保持存活，
+// 点「开始爬取」时不用再花几秒握手。失败不影响功能，忽略即可
+export function warmCrawlSource(): void {
+  void apiSend('/api/crawl/warm')
+}
+
+// 测试一个源站地址是否可用（不改配置）；失败时抛出服务端返回的原因
+export async function testCrawlSource(url: string): Promise<CrawlSourceProbe> {
+  const res = await fetch(`${API_BASE}/api/crawl/source/test`, post({ url }))
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`)
+  return data as CrawlSourceProbe
+}
+
+// ============ 一键爬取全部角色（慢速、可停止） ============
+
+export function fetchBulkStatus(): Promise<CrawlBulkStatus | null> {
+  return apiGet<CrawlBulkStatus | null>('/api/crawl/bulk/status', null)
+}
+
+export async function startBulkCrawl(refresh = false): Promise<CrawlBulkStatus> {
+  const res = await fetch(`${API_BASE}/api/crawl/bulk/start`, post({ refresh }))
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`)
+  return data as CrawlBulkStatus
+}
+
+export function stopBulkCrawl(): Promise<CrawlBulkStatus | null> {
+  return apiPost<CrawlBulkStatus | null>('/api/crawl/bulk/stop', undefined, null)
+}
+
+// 手动把已抓取的数据导出到仓库 crawl-library/
+export function exportCrawlLibrary(): Promise<{ roles: number; videos: number; magnets: number; bytes: number } | null> {
+  return apiPost('/api/crawl/library/export', undefined, null)
 }

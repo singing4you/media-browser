@@ -26,7 +26,12 @@ npm run server
 npm run client
 ```
 
-Windows 下也可以直接双击 `start_app.bat` 一键启动前后端。
+Windows 下直接双击根目录的 `start_app.bat`（或 `启动 MediaTube.bat`）即可一键启动后端 + 前端，前端端口就绪后自动打开 http://localhost:5173：
+
+- 首次运行会自动 `npm install`，之后秒开；如果检测到**已经在运行**，只打开浏览器、不会重复起进程
+- `start_app.bat /hidden`：后台启动（无窗口，日志与开机自启同一份 `logs\dev-autostart.log`）；`/nobrowser`：不自动打开浏览器（可组合，如 `start_app.bat /hidden /nobrowser`）
+- 前台模式下**关掉命令行窗口 = 停止服务**（也可以 `taskkill` 掉 3002 / 5173 端口的进程）
+- 脚本会把 `C:\Program Files (x86)\ffmpeg\bin` 补进 PATH（没有的话缩略图/转码会自动降级，不影响浏览）
 
 > **JAV 页签需要一个内置 JavBoss 运行时**：`javboss-runtime/`（约 180MB，含 exe / web / 播放器资源）作为外部资源**不进 git**。新机器 / 新 clone 从 [Releases](https://github.com/singing4you/media-browser/releases/tag/javboss-runtime-2026.11.30) 下载 `javboss-runtime-win64.zip`（约 70MB，不含个人 data/logs/temp），解压成项目根目录的 `javboss-runtime/` 即可；没有它 JAV 页签会提示未连接，其他功能不受影响。
 
@@ -55,7 +60,7 @@ Windows 下也可以直接双击 `start_app.bat` 一键启动前后端。
 
 ## JAV 页签（内嵌 JavBoss）
 
-主页顶部的「视频 / 图片 / JAV」三个页签里，**JAV 页签内嵌 [JavBoss](https://github.com/Solr159/JavBoss) 自己的 Web UI**（推荐流与经典界面都有）：
+主页顶部的「视频 / 图片 / JAV / 资源」四个页签里，**JAV 页签内嵌 [JavBoss](https://github.com/Solr159/JavBoss) 自己的 Web UI**（推荐流与经典界面都有）：
 
 - `javboss/` 是 JavBoss 源码的**原封不动副本**（从 `C:\Users\Administrator\Desktop\JavBoss-main` 完整搬入），不参与本仓库的构建与启动，只作归档/源码查看用；升级 JavBoss 时整目录替换即可。
 - `javboss-runtime/` 是**内置的 JavBoss 运行时**（从已安装的 `D:\JavBoss` 完整复制过来：`javboss.exe` + `web/dist` + `internal`（mpv/ffmpeg）+ `data`（配置/缓存）+ `config.toml`）。后端启动时会自动拉起它（先探测 `http://127.0.0.1:8655/healthz`，已有 JavBoss 在跑就直接复用），日志写到 `logs/javboss.log`；后端退出时如果 JavBoss 是它拉起的会一起关掉。约 230MB，作为外部资源不纳入 git（`.gitignore` 已忽略）。
@@ -73,6 +78,43 @@ Windows 下也可以直接双击 `start_app.bat` 一键启动前后端。
 
 ![JAV 页签](docs/jav-tab/jav-tab.png)
 ![JavBoss 未启动时的提示](docs/jav-tab/jav-offline.png)
+
+
+## 资源页签（国产资源磁力链接）
+
+「资源」页签是资源挑选与获取界面：左侧来源栏（参考 JavBoss 的侧边导航）→ 选角色 → **一键抓取该角色在源站上的全部作品磁力链接与封面** → 在封面网格里挑选、单条 / 批量复制磁力、导出 CSV。只记录磁力链接，不下载任何视频文件。
+
+- **来源分类**：目前只有「国产」一个可用来源（麻豆区 / 糖心 / JVID 等，源站默认 `madouqu4.shop`）；「JAV」入口跳到已有的 JAV 页签（JavBoss）；以后接新来源只需在来源栏加一项。
+- **源站地址随时可换**：来源栏底部「源站」→ 输入新地址 →「测试连接」（返回角色数量、延迟、示例）→「保存并切换」，保存即生效不用重启（存 `server/data/settings.json` 的 `crawlSourceUrl`）。角色列表与抓取结果按源站分别缓存，切换后重新抓即可。高级项里可手填「额外封面域名」（图片 CDN 换域名且还没抓到新封面时才需要）。
+- **角色选择**：按作品数倒序的**热门角色前 300 个**（源站共 2392 个标签，全量拉要一分多钟），第 1 页先返回、其余自动补齐；列表缓存 12 小时，过期时先显示旧数据并后台刷新。找不到的角色**直接输入名字回车**（或粘贴源站标签页地址），后端按 slug 精确查标签。
+- **一键爬取全部角色**：角色页右上角「一键爬取全部角色」不用先选角色——会按列表逐个抓取全部 300 个角色（已抓过的自动跳过），**每个角色之间随机等 4~8 秒**避免源站封 IP，页面上有进度条（已处理角色 / 当前角色 / 已抓作品与磁力 / 预计剩余时间），可随时停止、继续；抓完自动写入仓库的 `crawl-library/`。
+- **结果缓存**：每个角色的结果缓存在 `server/data/crawl-cache/tag-<源站hash>-<tagId>.json`。选中角色时命中缓存直接秒出（标「本地缓存」）；「重新抓取」忽略缓存回源站。
+- **封面**：抓取结果里带每部作品的封面地址，统一走后端代理（源站图片有防盗链）并落盘缓存到 `server/data/crawl-cache/covers/`；抓取完成后后台批量预缓存（页面可见的封面优先），之后源站图片失效也能显示。老域名 `md.hm1225.cyou` 的封面会自动改走 `img.madouqu4.shop` 同路径镜像。
+- **挑选体验**：封面网格（完整显示封面，不裁切）/ 列表两种视图；点击卡片看大图详情（Esc 关闭），`Ctrl/⌘`+点击或勾选框多选，底部多选条可复制 / 导出所选；工具栏支持筛选标题/女优、「只看有磁力」、按最新 / 最早 / 标题排序、「复制全部磁力」（一行一条）与「导出 CSV」（UTF-8 BOM，Excel 直接打开）。滚动到底自动追加，一次只渲染 60 张。
+- **抓取过程**：在后端异步任务里跑，前端轮询拿**增量结果** —— 第一页 100 条抓完就立刻显示；进度条分「正在连接源站 / 正在抓取」两段并显示已等待秒数；同一角色同时只跑一个任务。抓取失败时若有旧缓存就回退显示旧结果并提示。
+- **网络代理（重要）**：源站经 Cloudflare + 跨境链路，直连时 TLS 握手动辄几秒甚至超时，丢包时单次请求可能卡 8~10 秒。资源页的「源站」设置里有「网络代理」：默认 **自动**——先读 `HTTPS_PROXY` 环境变量，再读 **Windows 系统代理**（Internet 设置里「使用代理服务器」的地址，比如本机 127.0.0.1:7890）；也可改成「直连」或手填 HTTP 代理地址。实测同一台机器：直连抓 139 个作品要 13~50 秒，走本机代理 3~4 秒。当前生效的代理会显示在角色页源站信息旁（`代理 127.0.0.1:7890`）。
+- **为什么快**：除了代理，后端还做了：① 两条独立的 HTTP/2 长连接（keep-alive 60s），页面打开期间每 30 秒「保温」一次，点「开始爬取」不用重新握手；② 各页并行、跨连接分配，单页超过 5 秒没回来就在另一条连接上对冲重发；③ 分类名映射与第 1 页并行拉；④ 选中角色时只查本地缓存、不回源站。
+- **数据来源走源站 WordPress REST API**：`/wp-json/wp/v2/tags` 取角色、`/wp-json/wp/v2/posts?tags=<id>` 取该角色的作品（一次 100 条），磁力链接 / 封面 / 女优都从文章内容里解析，不逐页爬 HTML。
+- 资源页签下顶栏的搜索 / 标签筛选 / 洗牌等媒体库入口隐藏；**切到别的页签再切回来，面板常驻、结果不丢**（不会重新抓取）。
+
+### 仓库数据（crawl-library/）
+
+「资源」页的「一键爬取」和「导出数据」会把已抓取的角色与磁力链接导出到仓库根目录的 **`crawl-library/`**（**只提交文字数据，不提交图片**；封面是 NSFW 图片，既不下载进仓库，也不写图片地址）：
+
+| 文件 | 内容 |
+| --- | --- |
+| `roles.json` | 角色列表：id、名字、源站作品数、已抓作品数、磁力条数、抓取时间 |
+| `magnets.csv` | 一行一个磁力链接（UTF-8 BOM，Excel 直接打开）：角色、标题、日期、分类、女优、InfoHash、磁力链接、详情页 |
+| `README.md` | 数据说明与重新生成方法 |
+
+手动导出：`curl -X POST http://127.0.0.1:3002/api/crawl/library/export`；批量爬取每完成 20 个角色、以及结束时都会自动导出一次。
+
+接口：`GET /api/crawl/roles`（热门角色第 1 页，`?refresh=1` 强制刷新）、`GET /api/crawl/roles/more`（补齐其余页）、`POST /api/crawl/start`（body `{ tagId }` 或 `{ name }`，可选 `refresh` 忽略缓存、`cacheOnly` 只查缓存）、`GET /api/crawl/jobs/:id?offset=N`（轮询进度与增量结果）、`GET /api/crawl/cover?url=`（封面代理，仅源站图片域名）、`POST /api/crawl/warm`（连接保温）、`POST /api/crawl/source/test`（测试源站地址）、`POST /api/crawl/bulk/start` / `GET /api/crawl/bulk/status` / `POST /api/crawl/bulk/stop`（一键爬取全部角色）、`POST /api/crawl/library/export`（导出 crawl-library/）。
+
+![角色网格：热门角色 + 作品数](docs/crawl-tab/01-role-grid.png)
+![作品封面网格：勾选、单条复制、多选条](docs/crawl-tab/02-results-grid.png)
+![作品详情：大图 + 磁力链接](docs/crawl-tab/04-detail-modal.png)
+![源站设置：换地址、测试连接](docs/crawl-tab/06-source-dialog.png)
 
 
 ## 配置（server/.env）
@@ -142,6 +184,8 @@ Windows 下也可以直接双击 `start_app.bat` 一键启动前后端。
 | `npm run client` | 启动前端 dev 服务器 |
 | `npm run build:client` | 前端构建（tsc + vite build） |
 | `npm install` | 安装/同步全部依赖 |
+| `node scripts/verify-crawl-backend.mjs` | 资源抓取后端验证（本地 mock 源站，不依赖外网、不碰真实数据） |
+| `node scripts/verify-crawl-tab.mjs` | 资源页签交互验证（headless Chrome，含一次真实抓取，顺带更新 docs/crawl-tab 截图） |
 
 ## 目录结构
 
@@ -152,6 +196,7 @@ image-viewer/
 ├── AGENTS.md             # 项目约定（供开发者与 AI 助手遵守）
 ├── javboss/              # 原封不动搬入的 JavBoss 源码（独立进程，JAV 页签内嵌其 Web UI）
 ├── javboss-player-patch/ # JavBoss 网页播放器控制条补丁（CSS/JS + 部署脚本，不影响 javboss/ 源码）
+├── crawl-library/        # 资源页导出的角色 + 磁力数据（只有文字，不含图片，提交进仓库）
 ├── server/               # Express 后端
 │   ├── index.js          # 启动入口（含端口清理 + 启动后自动同步）
 │   └── src/
@@ -162,14 +207,21 @@ image-viewer/
 │       │                 #   videos / images（领域薄封装）、index（桶入口）
 │       ├── lib/          # http（asyncHandler/响应构造）、
 │       │                 #   media（扩展名/路径校验/目录遍历 + 缩略图/元数据/预览帧）、
-│       │                 #   scanner（媒体库扫描同步 + 扫描后后台增强）
-│       └── routes/       # videos / images / files / tags / thumbnail
+│       │                 #   scanner（媒体库扫描同步 + 扫描后后台增强）、
+│       │                 #   madouqu（源站 REST 抓取：角色/视频/磁力 + 代理 + 缓存 + 封面代理）、
+│       │                 #   crawl-bulk（一键慢速爬取全部角色）、crawl-export（导出 crawl-library/）
+│       ├── routes/       # videos / images / files / tags / thumbnail / crawl（资源页签）
+│       └── data/         # 运行时数据（数据库 / 缩略图 / 转码缓存 / crawl-cache 抓取缓存）
 └── client/               # React 19 + Vite + TypeScript + Tailwind 前端
     └── src/
-        ├── lib/          # media-adapter（API 层）、MediaContext（全局 store）
+        ├── api/          # 对后端所有请求的封装（组件不直接 fetch）
+        ├── lib/          # mappers、媒体工具、MediaContext（全局 store）
+        │   └── store/    # useVideoLibrary / useImageLibrary / useTags / useFeedConfig / useCrawl（资源爬取状态）
         ├── pages/        # Home（媒体库）、Watch（播放页）
-        └── components/   # VideoPlayer（旧播放器）、player/（移植自 JavBoss 的 video.js 播放器）、feed/、home/、gallery/
+        └── components/   # home/（经典界面）、feed/（推荐流）、gallery/、player/、jav/（JavBoss 面板）、crawl/（资源爬取面板）
 ```
+
+文档截图：`docs/crawl-tab/`（资源页签）、`docs/jav-tab/`、`docs/feed-gallery/`、`docs/tag-manager-ui/` 等。
 
 ## 数据模型（SQLite / better-sqlite3，WAL 模式）
 
@@ -185,12 +237,15 @@ image-viewer/
 - 图片：`GET /api/image-folders`、`GET /api/image-folders/:dir/images`、`GET /api/image-folders/:dir/tags`、`POST|DELETE /api/image-folders/:dir/tags/:tag`、`POST /api/image-folders/tags/batch-add`（批量追加文件夹标签，单事务）、`PUT /api/image-folders/favorite`（设置文件夹收藏，body 同视频收藏）
 - 标签（按类型，`type=video|image`）：`GET /api/tags?type=`、`POST /api/tags/rename`、`DELETE /api/tags/:tagName?type=`
 - AI 自动打标签：`POST /api/auto-tag/suggest`（body 含 `paths`、`tags`、`allowNewTags`、`type`；`type='video'`（缺省）按视频路径，`type='image'` 按图片文件夹路径，其他值返回 400；返回标签建议不落库）、`POST /api/auto-tag/test`（测试 LLM 连通性）
+- 资源爬取（国产资源磁力）：`GET /api/crawl/roles`（热门角色第 1 页，`?refresh=1` 强制刷新）、`GET /api/crawl/roles/more`（补齐其余页）、`POST /api/crawl/start`（启动抓取任务，body `{ tagId }` 或 `{ name }`，可选 `refresh` / `cacheOnly`）、`GET /api/crawl/jobs/:id?offset=N`（轮询进度与增量结果）、`GET /api/crawl/cover?url=`（封面代理，仅源站图片域名）、`POST /api/crawl/warm`（连接保温）、`POST /api/crawl/source/test`（测试源站地址）
 - 其他：`GET /api/stream?path=`（支持 Range）、`GET /api/thumbnail?path=&size=`、`GET /api/frame?path=&t=`、`POST /api/scan`
 
-设置（`GET|PUT /api/settings`）新增 LLM 配置：`llmBaseUrl`（OpenAI 兼容 API 根地址，如 `https://api.deepseek.com`）、`llmModel`、`llmApiKey`。**API Key 只保存在服务端**（`server/data/settings.json`），接口与日志都不下发明文，只返回 `llmApiKeySet` 表示是否已配置；PUT 时不传 `llmApiKey` 表示保持原值，传 `''` 表示清除。
+设置（`GET|PUT /api/settings`）新增 LLM 配置：`llmBaseUrl`（OpenAI 兼容 API 根地址，如 `https://api.deepseek.com`）、`llmModel`、`llmApiKey`。**API Key 只保存在服务端**（`server/data/settings.json`），接口与日志都不下发明文，只返回 `llmApiKeySet` 表示是否已配置；PUT 时不传 `llmApiKey` 表示保持原值，传 `''` 表示清除。资源页签的源站地址 `crawlSourceUrl`（默认 `https://madouqu4.shop`）、额外封面域名 `crawlCoverHosts`、网络代理 `crawlProxyUrl`（`auto` / `direct` / `http://127.0.0.1:7890`，默认 `auto`）也存在这里，在资源页的「源站」设置里改。
 
 ## 备注
 
 - `media.db-wal` / `media.db-shm` 是 SQLite WAL 模式的正常产物，请勿删除
 - `server/data/media.db.bak-before-refactor` 是数据模型重构前的备份，确认稳定后可自行删除
+- `server/data/crawl-cache/` 是资源页签的抓取缓存（`meta-<源站hash>.json` 角色列表、`tag-<源站hash>-<id>.json` 每个角色的结果、`covers/` 封面图），可以随时整个删掉，删后下次抓取会重新生成
+- `crawl-library/` 是提交进仓库的导出数据（角色 + 磁力链接 CSV），**不含图片**；`server/data/crawl-cache/covers/` 里的封面图不进仓库
 - `.env` 与个人媒体索引（`server/data/`）不纳入版本管理

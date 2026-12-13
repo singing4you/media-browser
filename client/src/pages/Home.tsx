@@ -5,6 +5,7 @@ import { TagManagerDialog } from '../components/home/TagManagerDialog'
 import { AutoTagDialog } from '../components/home/AutoTagDialog'
 import { FeedHome } from '../components/feed/FeedHome'
 import { JavBossPanel } from '../components/jav/JavBossPanel'
+import { CrawlPanel } from '../components/crawl/CrawlPanel'
 import { useMediaStore } from '../lib/MediaContext'
 
 export default function HomePage() {
@@ -32,6 +33,8 @@ export default function HomePage() {
   // JAV 页签：内嵌 JavBoss 自己的 Web UI。组件常驻（切走只是隐藏），
   // 固定覆盖在头部下方，所以下面两套界面在 JAV 页签只需留出占位高度（避免页面滚动）。
   const javPanel = <JavBossPanel active={currentTab === 'jav'} />
+  // 资源页签：麻豆区磁力爬取。同样 fixed 覆盖 + 常驻，切走再切回不丢抓取结果。
+  const crawlPanel = <CrawlPanel active={currentTab === 'crawl'} />
 
   // 推荐流（抖音式）界面：无侧边栏，顶部类别选项栏
   if (viewMode === 'feed') {
@@ -40,18 +43,19 @@ export default function HomePage() {
         <FeedHome />
         {dialogs}
         {javPanel}
+        {crawlPanel}
       </>
     )
   }
 
-  const isJavTab = currentTab === 'jav'
+  const isFullscreenTab = currentTab === 'jav' || currentTab === 'crawl'
 
   return (
     <>
       <div className="bg-[#0f0f0f] text-white min-h-screen">
         <MediaHeader />
-        {isJavTab ? (
-          // 经典界面的 JAV 页签：同样只留占位，真正的 JavBoss iframe 由 javPanel 渲染
+        {isFullscreenTab ? (
+          // JAV / 资源页签：只留占位，真正的 iframe / 爬取面板由上面的常驻组件渲染
           <div className="h-[calc(100vh-3.5rem)]" />
         ) : (
           <main className="overflow-y-auto custom-scrollbar">
@@ -65,6 +69,7 @@ export default function HomePage() {
       </div>
       {dialogs}
       {javPanel}
+      {crawlPanel}
     </>
   )
 }

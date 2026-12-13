@@ -102,6 +102,7 @@ export function FeedHome() {
 
   const isImageTab = currentTab === 'images'
   const isJavTab = currentTab === 'jav'
+  const isCrawlTab = currentTab === 'crawl'
 
   // 消费「打开视频」请求（标签管理等非网格入口在推荐流里点视频）：
   // 在 rawVideos 里找到该视频 → 打开新版全屏沉浸层（不跳旧版 /watch）；找不到则忽略。
@@ -133,9 +134,9 @@ export function FeedHome() {
           : next => setUserTagFilters(next.filter(t => !lockedTags.includes(t)))}
       />
 
-      {isJavTab ? (
-        /* JAV Tab：这里只留占位高度，真正的 JavBoss iframe 由 Home 顶层常驻渲染
-           （固定在头部下方；切走再切回不重载，JavBoss 内的浏览位置与登录态保留） */
+      {isJavTab || isCrawlTab ? (
+        /* JAV / 资源 Tab：这里只留占位高度，真正的面板由 Home 顶层常驻渲染
+           （固定在头部下方；切走再切回不重载，面板内的浏览位置/抓取结果保留） */
         <div className="h-[calc(100vh-3.5rem)]" />
       ) : isImageTab ? (
         /* 图片 Tab：纯图库（无类别栏 / 主推播放器 / 视频网格） */

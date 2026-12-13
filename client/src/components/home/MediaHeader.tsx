@@ -12,8 +12,8 @@ export function MediaHeader() {
   const [searchFocused, setSearchFocused] = useState(false)
   const [sourceDialogOpen, setSourceDialogOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
-  // JAV 页签内嵌 JavBoss 自己的界面，媒体库的搜索 / 洗牌 / 标签入口在此页签隐藏
-  const isJavTab = currentTab === 'jav'
+  // JAV 页签内嵌 JavBoss、资源页签是独立的爬取面板：媒体库的搜索 / 洗牌 / 标签入口在这两个页签隐藏
+  const hideLibraryControls = currentTab === 'jav' || currentTab === 'crawl'
 
   return (
     <header className="sticky top-0 z-50 h-14 bg-[#0f0f0f]/80 backdrop-blur-xl border-b border-white/[0.06] flex items-center px-4 gap-3">
@@ -29,7 +29,7 @@ export function MediaHeader() {
           <TabSwitch />
         </div>
 
-        {!isJavTab && (
+        {!hideLibraryControls && (
           <div className={`flex items-center max-w-md w-full ${searchFocused ? 'sm:max-w-lg' : ''} transition-all duration-300`}>
             <div className={`flex items-center w-full border rounded-full overflow-hidden transition-all duration-200 ${
               searchFocused ? 'border-blue-500/50 bg-white/[0.05] shadow-[0_0_0_3px_rgba(59,130,246,0.08)]' : 'border-white/[0.08] bg-white/[0.03]'
@@ -57,7 +57,7 @@ export function MediaHeader() {
       </div>
 
       {/* 随机刷新视频 */}
-      {!isJavTab && (
+      {!hideLibraryControls && (
         <button
           onClick={() => shuffleRefresh()}
           disabled={shuffleRefreshing}
@@ -73,7 +73,7 @@ export function MediaHeader() {
       )}
 
       {/* 视频来源信息 */}
-      {!isJavTab && (
+      {!hideLibraryControls && (
         <button
           onClick={() => setSourceDialogOpen(true)}
           className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors hover:bg-white/10 text-white/40"
@@ -84,7 +84,7 @@ export function MediaHeader() {
       )}
 
       {/* 标签管理（视频 / 图片文件夹公共入口） */}
-      {!isJavTab && (
+      {!hideLibraryControls && (
         <button
           onClick={() => setTagManagerOpen(true)}
           className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors hover:bg-white/10 text-white/40"
