@@ -23,7 +23,7 @@
   - 面板与 JAV 同款：`Home.tsx` 顶层常驻 + `fixed` 覆盖层，切页签只是隐藏、结果不丢；`MediaTab = 'videos' | 'images' | 'jav' | 'crawl'`，资源页签下头部隐藏媒体库搜索 / 筛选 / 洗牌
   - 状态在 `client/src/lib/store/useCrawl.ts`（角色列表、任务轮询、增量结果），组件不直接发请求；轮询用 `GET /api/crawl/jobs/:id?offset=<已拿到数量>` 只取增量，`useRef` 记 offset 避免闭包旧值；**选中角色时用 `cacheOnly` 只查缓存**（命中秒出、不触发抓取），「开始爬取 / 重新抓取」才回源站
   - 源站地址在运行时设置里（`settings.js` 的 `crawlSourceUrl` / `crawlCoverHosts`），资源页「源站」弹窗可随时替换；角色 / 结果缓存按源站 hash 分文件（`server/data/crawl-cache/meta-<hash>.json`、`tag-<hash>-<id>.json`、`covers/`），旧版无 hash 的缓存文件在默认源站下仍可读
-  - **网络层是性能关键**（源站跨境链路丢包，TLS 握手动辄几秒、单次请求可能卡 8~10 秒）：API 用两条互相独立的 HTTP/2 长连接（keep-alive 60s），前端每 30s 调 `/api/crawl/warm` 保温；各页并行且跨连接分配，单页超过 5s 没回来就在另一条连接对冲重发；封面走独立的 HTTP/1.1 连接池（并发 4，分高 / 低优先级：页面可见的优先于后台预缓存），落盘缓存上限 3000 张。**别为了「并发」把请求堆到一条连接上**（实测单连接并行两个大响应反而更慢），也别把 keep-alive 去掉
+  - **网络层是性能关键**（源站跨境链路丢包，TLS 握手动辄几秒、单次请求可能卡 8~10 秒）：API 用两条互相独立的 HTTP/2 长连接（keep-alive 60s），前端每 30s 调 `/api/crawl/warm` 保温；各页并行且跨连接分配，单页超过 5s 没回来就在另一条连接对冲重发；封面走独立的 HTTP/1.1 连接池（并发 4，分高 / 低优先级：页面可见的优先于后台预缓存），落盘缓存**只增不删**（用户要求：缓存过的封面不许自动清理，别再加按数量 / 时间的清理逻辑）。**别为了「并发」把请求堆到一条连接上**（实测单连接并行两个大响应反而更慢），也别把 keep-alive 去掉
   - 自定义连接池是零依赖实现：从 `globalThis[Symbol.for('undici.globalDispatcher.1')].constructor` 取 undici 的 Agent 构造器，取不到就退回默认 `fetch`（`agentsUnavailable`）；不要改成 `https.request`（会被 Cloudflare 520）
   - 封面代理只允许白名单域名（防 SSRF）：内置两个 + 抓取结果里自动登记 + 设置里手填；老域名 `md.hm1225.cyou` 的封面自动改走 `img.madouqu4.shop` 同路径镜像
   - 验证脚本：`scripts/verify-crawl-backend.mjs`（本地 mock 源站，不依赖外网、不碰真实数据）、`scripts/verify-crawl-tab.mjs`（headless Chrome + CDP：角色网格 → 缓存结果 → 筛选 / 排序 / 多选 / 详情 / 源站弹窗 → 一次真实抓取 → 宽窄窗口布局自检，顺带更新 `docs/crawl-tab/` 截图）。**改了抓取 / 轮询逻辑后两个都要跑**（`fetchCrawlJob` 返回值形状这类问题只有真实轮询才暴露）

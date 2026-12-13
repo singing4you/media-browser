@@ -1264,8 +1264,7 @@ export function searchCrawlVideos(query, { limit = 200 } = {}) {
 
 const coverDir = path.join(cacheDir, 'covers')
 if (!fs.existsSync(coverDir)) fs.mkdirSync(coverDir, { recursive: true })
-// 封面缓存上限（按数量）：超过后按修改时间删掉最旧的一批，避免爬很多角色后无限增长
-const COVER_CACHE_LIMIT = 3000
+// 封面缓存只增不删（用户要求：缓存过的封面不许自动清理）
 const COVER_FETCH_CONCURRENCY = 4
 
 let coverActive = 0
@@ -1304,8 +1303,6 @@ function coverCacheLookup(url) {
   return null
 }
 
-let coverWriteCount = 0
-
 function coverCacheStore(url, contentType, buffer) {
   const ext = MIME_EXT[contentType.split(';')[0].trim()]
   if (!ext) return
@@ -1314,23 +1311,6 @@ function coverCacheStore(url, contentType, buffer) {
   const tmp = `${file}.tmp`
   fs.writeFileSync(tmp, buffer)
   fs.renameSync(tmp, file)
-
-  // 每写 200 张检查一次缓存数量，超限删最旧的 20%
-  coverWriteCount += 1
-  if (coverWriteCount % 200 !== 0) return
-  try {
-    const files = fs
-      .readdirSync(coverDir)
-      .filter((name) => !name.endsWith('.tmp'))
-      .map((name) => ({ name, mtime: fs.statSync(path.join(coverDir, name)).mtimeMs }))
-    if (files.length <= COVER_CACHE_LIMIT) return
-    files.sort((a, b) => a.mtime - b.mtime)
-    const removeCount = Math.ceil(files.length * 0.2)
-    for (const item of files.slice(0, removeCount)) fs.unlinkSync(path.join(coverDir, item.name))
-    console.log(`[Crawl] 封面缓存超过 ${COVER_CACHE_LIMIT} 张，已清理最旧的 ${removeCount} 张`)
-  } catch (error) {
-    console.warn('[Crawl] 清理封面缓存失败：', error.message)
-  }
 }
 
 /**
