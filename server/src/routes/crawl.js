@@ -16,6 +16,7 @@ import {
   probeSource,
   warmSource,
   describeNetworkError,
+  searchCrawlVideos,
 } from '../lib/madouqu.js'
 import { startBulkCrawl, stopBulkCrawl, getBulkStatus } from '../lib/crawl-bulk.js'
 import { exportCrawlLibrary } from '../lib/crawl-export.js'
@@ -155,6 +156,13 @@ export default function (app) {
   app.get('/api/crawl/roles/more', asyncHandler(async (req, res) => {
     const result = await getMoreCrawlRoles()
     res.json({ success: true, ...result })
+  }))
+
+  // 按片名搜索已抓取的作品（也匹配女优 / 分类 / 角色名）
+  app.get('/api/crawl/search', asyncHandler(async (req, res) => {
+    const query = String(req.query.q || '').slice(0, 80)
+    const limit = Number(req.query.limit) || 200
+    res.json({ success: true, ...searchCrawlVideos(query, { limit }) })
   }))
 
   // 启动抓取：body { tagId } 或 { name }（也接受直接粘贴的标签页 URL）

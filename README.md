@@ -91,6 +91,7 @@ Windows 下直接双击根目录的 `start_app.bat`（或 `启动 MediaTube.bat`
 - **结果缓存**：每个角色的结果缓存在 `server/data/crawl-cache/tag-<源站hash>-<tagId>.json`。选中角色时命中缓存直接秒出（标「本地缓存」）；「重新抓取」忽略缓存回源站。
 - **封面**：抓取结果里带每部作品的封面地址，统一走后端代理（源站图片有防盗链）并落盘缓存到 `server/data/crawl-cache/covers/`；抓取完成后后台批量预缓存（页面可见的封面优先），之后源站图片失效也能显示。老域名 `md.hm1225.cyou` 的封面会自动改走 `img.madouqu4.shop` 同路径镜像。
 - **挑选体验**：封面网格（完整显示封面，不裁切）/ 列表两种视图；点击卡片看大图详情（Esc 关闭），`Ctrl/⌘`+点击或勾选框多选，底部多选条可复制 / 导出所选；工具栏支持筛选标题/女优、「只看有磁力」、按最新 / 最早 / 标题排序、「复制全部磁力」（一行一条）与「导出 CSV」（UTF-8 BOM，Excel 直接打开）。滚动到底自动追加，一次只渲染 60 张。
+- **按片名搜索**：搜索框上方可以在「角色 / 片名」之间切换。片名模式在**本地已抓取的 1.1 万部作品**里搜（标题优先，也匹配女优 / 分类 / 角色名；多个关键词用空格分隔、全部命中），不访问源站；结果卡片标出所属角色，点开详情可以跳到该角色的全部作品，也能「复制全部磁力」。索引首次搜索时构建（约 0.2~0.3 秒，之后 3~7ms），抓取到新角色后自动重建。
 - **抓取过程**：在后端异步任务里跑，前端轮询拿**增量结果** —— 第一页 100 条抓完就立刻显示；进度条分「正在连接源站 / 正在抓取」两段并显示已等待秒数；同一角色同时只跑一个任务。抓取失败时若有旧缓存就回退显示旧结果并提示。
 - **网络代理（重要）**：源站经 Cloudflare + 跨境链路，直连时 TLS 握手动辄几秒甚至超时，丢包时单次请求可能卡 8~10 秒。资源页的「源站」设置里有「网络代理」：默认 **自动**——先读 `HTTPS_PROXY` 环境变量，再读 **Windows 系统代理**（Internet 设置里「使用代理服务器」的地址，比如本机 127.0.0.1:7890）；也可改成「直连」或手填 HTTP 代理地址。实测同一台机器：直连抓 139 个作品要 13~50 秒，走本机代理 3~4 秒。当前生效的代理会显示在角色页源站信息旁（`代理 127.0.0.1:7890`）。
 - **为什么快**：除了代理，后端还做了：① 两条独立的 HTTP/2 长连接（keep-alive 60s），页面打开期间每 30 秒「保温」一次，点「开始爬取」不用重新握手；② 各页并行、跨连接分配，单页超过 5 秒没回来就在另一条连接上对冲重发；③ 分类名映射与第 1 页并行拉；④ 选中角色时只查本地缓存、不回源站。
@@ -109,9 +110,10 @@ Windows 下直接双击根目录的 `start_app.bat`（或 `启动 MediaTube.bat`
 
 手动导出：`curl -X POST http://127.0.0.1:3002/api/crawl/library/export`；批量爬取每完成 20 个角色、以及结束时都会自动导出一次。
 
-接口：`GET /api/crawl/roles`（热门角色第 1 页，`?refresh=1` 强制刷新）、`GET /api/crawl/roles/more`（补齐其余页）、`POST /api/crawl/start`（body `{ tagId }` 或 `{ name }`，可选 `refresh` 忽略缓存、`cacheOnly` 只查缓存）、`GET /api/crawl/jobs/:id?offset=N`（轮询进度与增量结果）、`GET /api/crawl/cover?url=`（封面代理，仅源站图片域名）、`POST /api/crawl/warm`（连接保温）、`POST /api/crawl/source/test`（测试源站地址）、`POST /api/crawl/bulk/start` / `GET /api/crawl/bulk/status` / `POST /api/crawl/bulk/stop`（一键爬取全部角色）、`POST /api/crawl/library/export`（导出 crawl-library/）。
+接口：`GET /api/crawl/roles`（热门角色第 1 页，`?refresh=1` 强制刷新）、`GET /api/crawl/roles/more`（补齐其余页）、`GET /api/crawl/search?q=&limit=`（按片名搜索已抓取的作品）、`POST /api/crawl/start`（body `{ tagId }` 或 `{ name }`，可选 `refresh` 忽略缓存、`cacheOnly` 只查缓存）、`GET /api/crawl/jobs/:id?offset=N`（轮询进度与增量结果）、`GET /api/crawl/cover?url=`（封面代理，仅源站图片域名）、`POST /api/crawl/warm`（连接保温）、`POST /api/crawl/source/test`（测试源站地址）、`POST /api/crawl/bulk/start` / `GET /api/crawl/bulk/status` / `POST /api/crawl/bulk/stop`（一键爬取全部角色）、`POST /api/crawl/library/export`（导出 crawl-library/）。
 
 ![角色网格：热门角色 + 作品数](docs/crawl-tab/01-role-grid.png)
+![按片名搜索结果（跨角色）](docs/crawl-tab/09-title-search.png)
 ![作品封面网格：勾选、单条复制、多选条](docs/crawl-tab/02-results-grid.png)
 ![作品详情：大图 + 磁力链接](docs/crawl-tab/04-detail-modal.png)
 ![源站设置：换地址、测试连接](docs/crawl-tab/06-source-dialog.png)

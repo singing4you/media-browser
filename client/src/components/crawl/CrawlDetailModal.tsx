@@ -10,14 +10,26 @@ interface CrawlDetailModalProps {
   video: CrawlVideo
   // 当前刚复制成功的磁力 key（与列表共用，复制态同步）
   copied: string
-  // 是否已加入多选（触屏没有 Ctrl+点击，详情里也提供选择入口）
-  selected: boolean
+  // 是否已加入多选（触屏没有 Ctrl+点击，详情里也提供选择入口）；不传 onToggle 时隐藏该按钮
+  selected?: boolean
   onCopy: (text: string, key: string) => void
-  onToggle: () => void
+  onToggle?: () => void
   onClose: () => void
+  // 搜索结果显示作品属于哪个角色；点一下跳到该角色的全部作品
+  roleName?: string
+  onOpenRole?: () => void
 }
 
-export function CrawlDetailModal({ video, copied, selected, onCopy, onToggle, onClose }: CrawlDetailModalProps) {
+export function CrawlDetailModal({
+  video,
+  copied,
+  selected = false,
+  onCopy,
+  onToggle,
+  onClose,
+  roleName = '',
+  onOpenRole,
+}: CrawlDetailModalProps) {
   const { backdropProps, dialogProps } = useBackdropDismiss(onClose)
 
   useEffect(() => {
@@ -57,6 +69,24 @@ export function CrawlDetailModal({ video, copied, selected, onCopy, onToggle, on
           </div>
 
           <dl className="mt-4 space-y-2 text-xs">
+            {roleName && (
+              <div className="flex gap-3">
+                <dt className="w-12 shrink-0 text-white/35">角色</dt>
+                <dd>
+                  {onOpenRole ? (
+                    <button
+                      onClick={onOpenRole}
+                      className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[11px] text-white/75 transition-colors hover:bg-white/15 hover:text-white"
+                      title="查看该角色的全部作品"
+                    >
+                      {roleName} ↗
+                    </button>
+                  ) : (
+                    <span className="text-white/75">{roleName}</span>
+                  )}
+                </dd>
+              </div>
+            )}
             <div className="flex gap-3">
               <dt className="w-12 shrink-0 text-white/35">日期</dt>
               <dd className="text-white/75">{video.date || '未知'}</dd>
@@ -134,18 +164,20 @@ export function CrawlDetailModal({ video, copied, selected, onCopy, onToggle, on
             >
               <ExternalLink className="h-3.5 w-3.5" /> 在源站打开详情页
             </a>
-            <button
-              onClick={onToggle}
-              aria-pressed={selected}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                selected
-                  ? 'bg-red-500/20 text-red-300 hover:bg-red-500/30'
-                  : 'bg-white/10 text-white/80 hover:bg-white/20'
-              }`}
-            >
-              <Check className={`h-3.5 w-3.5 ${selected ? 'opacity-100' : 'opacity-30'}`} />
-              {selected ? '已加入选择' : '加入选择'}
-            </button>
+            {onToggle && (
+              <button
+                onClick={onToggle}
+                aria-pressed={selected}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  selected
+                    ? 'bg-red-500/20 text-red-300 hover:bg-red-500/30'
+                    : 'bg-white/10 text-white/80 hover:bg-white/20'
+                }`}
+              >
+                <Check className={`h-3.5 w-3.5 ${selected ? 'opacity-100' : 'opacity-30'}`} />
+                {selected ? '已加入选择' : '加入选择'}
+              </button>
+            )}
           </div>
         </div>
       </div>

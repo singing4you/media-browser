@@ -1059,6 +1059,8 @@ export function saveTagCache(tag, result) {
     coverHosts: result.coverHosts || collectCoverHostsFromVideos(result.videos),
     videos: result.videos,
   })
+  // 结果变了：片名搜索的内存索引需要重建（下次搜索时懒加载）
+  searchIndexVersion += 1
 }
 
 /**
@@ -1098,6 +1100,111 @@ export function listTagCaches() {
   const result = [...byId.values()]
   result.sort((a, b) => b.videos.length - a.videos.length)
   return result
+}
+
+// =============================================================================
+// 片名搜索：在本地已抓取的全部作品里搜（内存索引，懒构建；saveTagCache 时失效）
+// =============================================================================
+
+let searchIndex = null // { site, version, items }
+let searchIndexVersion = 0
+
+function normalizeSearchText(value) {
+  return String(value || '')
+    .replace(/\u3000/g, ' ')
+    .replace(/[“”"'‘’]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+function buildSearchIndex() {
+  const knownRoles = new Map(getLoadedRoles().map((role) => [role.id, role]))
+  const items = []
+  for (const cache of listTagCaches()) {
+    const metaRole = knownRoles.get(cache.tagId)
+    const roleName = metaRole?.name || cache.name
+    for (const video of cache.videos) {
+      items.push({
+        id: video.id,
+        title: video.title,
+        date: video.date,
+        link: video.link,
+        cover: video.cover,
+        category: video.category,
+        models: video.models || [],
+        magnets: video.magnets || [],
+        role: {
+          id: cache.tagId,
+          name: roleName,
+          url: metaRole?.url || `${getSourceUrl()}/video/tag/${encodeURIComponent(roleName)}/`,
+        },
+        // 预计算小写文本，搜索时不再反复转换
+        text: {
+          title: normalizeSearchText(video.title),
+          models: normalizeSearchText((video.models || []).join(' ')),
+          category: normalizeSearchText(video.category || ''),
+          role: normalizeSearchText(roleName),
+        },
+      })
+    }
+  }
+  searchIndex = { site: getSourceUrl(), version: searchIndexVersion, items }
+  console.log(`[Crawl] 片名搜索索引已就绪：${items.length} 个作品`)
+  return items
+}
+
+/**
+ * 按片名搜索已抓取的作品（同时匹配女优 / 分类 / 角色名，标题命中优先）。
+ * 多个关键词用空格分隔，全部命中才算匹配。
+ */
+export function searchCrawlVideos(query, { limit = 200 } = {}) {
+  const text = normalizeSearchText(query)
+  if (!text) return { query: '', total: 0, roleCount: 0, results: [] }
+
+  if (!searchIndex || searchIndex.site !== getSourceUrl() || searchIndex.version !== searchIndexVersion) {
+    buildSearchIndex()
+  }
+
+  const tokens = text.split(/\s+/).filter(Boolean)
+  const matches = []
+  for (const item of searchIndex.items) {
+    const titleHit = tokens.every((token) => item.text.title.includes(token))
+    if (titleHit) {
+      matches.push({ item, rank: 0 })
+      continue
+    }
+    const otherHit = tokens.every(
+      (token) =>
+        item.text.models.includes(token) ||
+        item.text.category.includes(token) ||
+        item.text.role.includes(token),
+    )
+    if (otherHit) matches.push({ item, rank: 1 })
+  }
+
+  // 标题命中优先，其次按发布日期倒序
+  matches.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      (a.item.date < b.item.date ? 1 : a.item.date > b.item.date ? -1 : 0),
+  )
+
+  return {
+    query: text,
+    total: matches.length,
+    roleCount: new Set(matches.map((match) => match.item.role.id)).size,
+    results: matches.slice(0, Math.max(1, Math.min(limit, 500))).map(({ item }) => ({
+      id: item.id,
+      title: item.title,
+      date: item.date,
+      link: item.link,
+      cover: item.cover,
+      category: item.category,
+      models: item.models,
+      magnets: item.magnets,
+      role: item.role,
+    })),
+  }
 }
 
 // =============================================================================

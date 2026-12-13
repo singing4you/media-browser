@@ -6,12 +6,28 @@ import {
   fetchCrawlRoles,
   fetchCrawlJob,
   fetchMoreCrawlRoles,
+  searchCrawlVideos,
   startBulkCrawl,
   startCrawl,
   stopBulkCrawl,
   warmCrawlSource,
 } from '../../api'
-import type { CrawlBulkStatus, CrawlJob, CrawlProxyStatus, CrawlRole, CrawlVideo } from '../../api/types'
+import type {
+  CrawlBulkStatus,
+  CrawlJob,
+  CrawlProxyStatus,
+  CrawlRole,
+  CrawlSearchItem,
+  CrawlVideo,
+} from '../../api/types'
+
+// 按片名搜索的结果（跨全部已抓取角色）
+export interface CrawlTitleSearch {
+  query: string
+  total: number
+  roleCount: number
+  results: CrawlSearchItem[]
+}
 
 // 上次选的角色（切换页签/刷新后不用重选）
 const LAST_ROLE_KEY = 'mediatube.crawl.role.v1'
@@ -129,6 +145,11 @@ export function useCrawl(active: boolean) {
   const [bulk, setBulk] = useState<CrawlBulkStatus | null>(null)
   const [bulkError, setBulkError] = useState('')
   const [bulkStarting, setBulkStarting] = useState(false)
+  // 按片名搜索（跨全部已抓取作品）
+  const [titleSearch, setTitleSearch] = useState<CrawlTitleSearch | null>(null)
+  const [titleSearching, setTitleSearching] = useState(false)
+  const [titleSearchError, setTitleSearchError] = useState('')
+  const titleSearchSeq = useRef(0)
 
   // 每次重新抓取/切换角色/卸载 +1：旧轮询循环发现 token 变了就自己退出，结果丢弃
   const runToken = useRef(0)
@@ -309,6 +330,39 @@ export function useCrawl(active: boolean) {
     }
   }, [])
 
+  // 按片名搜索：请求有序号，慢的旧请求返回时直接丢弃（连续输入不会闪回旧结果）
+  const searchTitles = useCallback(async (text: string) => {
+    const query = text.trim()
+    if (!query) {
+      titleSearchSeq.current += 1
+      setTitleSearch(null)
+      setTitleSearchError('')
+      setTitleSearching(false)
+      return
+    }
+    const seq = ++titleSearchSeq.current
+    setTitleSearching(true)
+    setTitleSearchError('')
+    try {
+      const data = await searchCrawlVideos(query)
+      if (seq !== titleSearchSeq.current) return
+      setTitleSearch({ query: data.query, total: data.total, roleCount: data.roleCount, results: data.results })
+    } catch (err) {
+      if (seq !== titleSearchSeq.current) return
+      setTitleSearchError(err instanceof Error ? err.message : '搜索失败')
+      setTitleSearch({ query, total: 0, roleCount: 0, results: [] })
+    } finally {
+      if (seq === titleSearchSeq.current) setTitleSearching(false)
+    }
+  }, [])
+
+  const clearTitleSearch = useCallback(() => {
+    titleSearchSeq.current += 1
+    setTitleSearch(null)
+    setTitleSearchError('')
+    setTitleSearching(false)
+  }, [])
+
   // 卸载时停掉轮询（面板常驻，正常不会触发；保险）
   useEffect(() => {
     return () => {
@@ -388,6 +442,11 @@ export function useCrawl(active: boolean) {
     bulkStarting,
     startBulk,
     stopBulk,
+    titleSearch,
+    titleSearching,
+    titleSearchError,
+    searchTitles,
+    clearTitleSearch,
     reloadForNewSource,
   }
 }

@@ -210,6 +210,25 @@ export interface CrawlVideo {
   magnets: CrawlMagnet[]
 }
 
+// 片名搜索的结果：作品 + 所属角色（点角色可以跳回该角色的全部作品）
+export interface CrawlSearchRoleRef {
+  id: number
+  name: string
+  url?: string
+}
+
+export interface CrawlSearchItem extends CrawlVideo {
+  role?: CrawlSearchRoleRef
+}
+
+export interface CrawlSearchResponse {
+  success: boolean
+  query: string
+  total: number
+  roleCount: number
+  results: CrawlSearchItem[]
+}
+
 export type CrawlJobStatus = 'running' | 'done' | 'error'
 
 export interface CrawlJob {

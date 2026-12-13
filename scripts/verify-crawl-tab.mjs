@@ -150,6 +150,49 @@ async function main() {
     check('有「一键爬取全部角色」按钮', await evaluate(`!!document.querySelector('[data-action="bulk-start"]')`))
     await shot('01-role-grid.png')
 
+    // ---- 1.5) 按片名搜索（本地已抓取的作品，跨角色）----
+    await click(`[data-mode="title"]`)
+    await click(`[data-search-input]`)
+    await send('Input.insertText', { text: '空姐' })
+    const titleSearchDone = await waitFor(
+      `(() => { const m = document.body.innerText.match(/「空姐」\\s*找到\\s*(\\d+)\\s*部作品，来自\\s*(\\d+)\\s*个角色/); return !!m && document.querySelectorAll('[data-video-id]').length > 0 })()`,
+      15000,
+      'title search results',
+    )
+    const titleInfo = await evaluate(`(() => {
+      const m = document.body.innerText.match(/「空姐」\\s*找到\\s*(\\d+)\\s*部作品，来自\\s*(\\d+)\\s*个角色/)
+      const first = document.querySelector('[data-video-id]')
+      return {
+        total: m ? Number(m[1]) : 0,
+        roles: m ? Number(m[2]) : 0,
+        cards: document.querySelectorAll('[data-video-id]').length,
+        firstTitle: first?.querySelector('h3')?.innerText?.trim() || '',
+        roleChip: first?.querySelector('span[title^="来自角色"]')?.innerText?.trim() || '',
+        hasCopyAll: !!document.querySelector('[data-action="copy-all-search"]'),
+      }
+    })()`)
+    check('按片名搜索返回结果（统计 + 卡片）', titleSearchDone && titleInfo.total > 0 && titleInfo.cards > 0, JSON.stringify(titleInfo))
+    check('搜索结果标题命中关键词', titleInfo.firstTitle.includes('空姐'), titleInfo.firstTitle)
+    check('搜索结果带所属角色标签', Boolean(titleInfo.roleChip), `chip=${titleInfo.roleChip}`)
+    check('搜索结果可「复制全部磁力」', titleInfo.hasCopyAll)
+    await shot('09-title-search.png')
+
+    // 详情里点角色跳到该角色全部作品，再返回并切回角色模式
+    await click(`[data-video-id]`)
+    await waitFor(`!!document.querySelector('[data-detail-modal]')`, 5000, 'search detail modal')
+    const detailHasRole = await evaluate(`(() => { const el = document.querySelector('[data-detail-modal]'); return !!el && /角色/.test(el.innerText) })()`)
+    check('搜索结果详情显示所属角色', detailHasRole)
+    await click(`[data-detail-modal] button[title="查看该角色的全部作品"]`)
+    const jumpedToRole = await waitFor(`!!document.querySelector('[data-action="back"]') && document.querySelectorAll('[data-video-id]').length > 0`, 15000, 'role results after jump')
+    check('详情里点角色可跳到该角色全部作品', jumpedToRole)
+    await click(`[data-action="back"]`)
+    await waitFor(`document.querySelectorAll('[data-role-id]').length > 0`, 10000, 'role grid back')
+    // 清空搜索并切回角色模式
+    await evaluate(`(() => { const input = document.querySelector('[data-search-input]'); const btn = input?.parentElement?.querySelector('button[title="清空"]'); btn?.click() })()`)
+    await click(`[data-mode="role"]`)
+    await sleep(300)
+    check('清空后回到角色网格', await evaluate(`document.querySelectorAll('[data-role-id]').length >= 100`))
+
     // ---- 2) 搜索并选择「辛尤里」 ----
     await click(`input[placeholder*="搜索角色"]`)
     await send('Input.insertText', { text: '辛尤里' })
@@ -186,17 +229,18 @@ async function main() {
     check('有「只看有磁力」与排序', stats.onlyToggle && stats.sortSelect)
     check('卡片带封面图', stats.coverImgs > 0, `imgs=${stats.coverImgs} placeholders=${stats.placeholders}`)
 
-    // 首屏封面：至少一张真正加载出来（已缓存的封面）；源站不可达时不强求全部
+    // 首屏封面：等一批真正加载出来再截图（截图要进 docs，别截到一片黑）
     const coversLoaded = await waitFor(
-      `[...document.querySelectorAll('[data-video-id] img')].filter(i => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && i.complete && i.naturalWidth > 0 }).length > 0`,
+      `[...document.querySelectorAll('[data-video-id] img')].filter(i => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && i.complete && i.naturalWidth > 0 }).length >= 12`,
       30000,
-      'visible covers loaded',
+      'visible covers loaded (12+)',
     )
     const coverInfo = await evaluate(`(() => {
       const visible = [...document.querySelectorAll('[data-video-id] img')].filter(i => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight })
       return { visible: visible.length, loaded: visible.filter(i => i.complete && i.naturalWidth > 0).length }
     })()`)
     check('首屏封面图已加载', coversLoaded, JSON.stringify(coverInfo))
+    await sleep(600)
     await shot('02-results-grid.png')
 
     // ---- 4) 只看有磁力开关：关掉后滚到底，应出现「无磁力链接」的作品 ----

@@ -13,7 +13,7 @@ fs.mkdirSync(tmp, { recursive: true })
 process.env.DB_PATH = path.join(tmp, 'test.db')
 
 // 动态导入：必须在设置 DB_PATH 之后再加载（配置与缓存目录都跟着 DB_PATH 走）
-const { getCrawlRoles, getMoreCrawlRoles, resolveTag, crawlTag, saveTagCache, readTagCache, fetchCover, prefetchCovers, probeSource, warmSource, closeCrawlConnections } =
+const { getCrawlRoles, getMoreCrawlRoles, resolveTag, crawlTag, saveTagCache, readTagCache, fetchCover, prefetchCovers, probeSource, warmSource, closeCrawlConnections, searchCrawlVideos } =
   await import(pathToFileURL(path.join(root, 'server/src/lib/madouqu.js')).href)
 const { updateSettings } = await import(pathToFileURL(path.join(root, 'server/src/lib/settings.js')).href)
 
@@ -156,6 +156,26 @@ check('封面域名自动登记', result.coverHosts.includes('127.0.0.1'))
 saveTagCache({ id: 100, name: '辛尤里' }, result)
 const cached = readTagCache(100)
 check('结果缓存可读回', cached?.videos.length === 130 && cached.site === ORIGIN)
+
+// 片名搜索（内存索引，基于已抓取的缓存；不访问源站）
+const searchRequestsBefore = requestLog.length
+const titleHit = searchCrawlVideos('作品标题 12')
+check(
+  '片名搜索命中标题',
+  titleHit.total >= 1 && titleHit.results.some((video) => video.title === '作品标题 12'),
+  `total=${titleHit.total}`,
+)
+check(
+  '搜索结果带角色信息 + 磁力',
+  titleHit.results.every((video) => video.role?.id === 100 && video.role?.name === '辛尤里') &&
+    titleHit.results.some((video) => video.magnets.length > 0),
+)
+const modelHit = searchCrawlVideos('辛尤里')
+check('搜索也匹配女优', modelHit.total === 130, `total=${modelHit.total}`)
+check('搜索不访问源站', requestLog.length === searchRequestsBefore, `requests=${requestLog.length - searchRequestsBefore}`)
+check('空关键词返回 0', searchCrawlVideos('   ').total === 0)
+check('搜不到时返回 0', searchCrawlVideos('不存在的片名').total === 0)
+check('limit 生效', searchCrawlVideos('作品标题', { limit: 5 }).results.length === 5)
 
 // 封面代理
 const cover = await fetchCover(result.videos[0].cover)

@@ -86,6 +86,11 @@ export function CrawlPanel({ active }: { active: boolean }) {
               bulkStarting={crawl.bulkStarting}
               onStartBulk={() => void crawl.startBulk()}
               onExport={async () => (await exportCrawlLibrary()) ?? null}
+              titleSearch={crawl.titleSearch}
+              titleSearching={crawl.titleSearching}
+              titleSearchError={crawl.titleSearchError}
+              onSearchTitles={(text) => void crawl.searchTitles(text)}
+              onClearTitleSearch={crawl.clearTitleSearch}
             />
           )}
         </div>
