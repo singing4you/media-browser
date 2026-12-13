@@ -1,0 +1,3 @@
+magnet:?xt=urn:btih:22b1bce29463a814a14ce143cf100c1e88a9ff52&dn=%5BLTX%E6%97%A0%E7%A0%81%E7%A0%B4%E8%A7%A3%5D%20HDKA-337%20%E3%81%AF%E3%81%A0%E3%81%8B%E3%81%AE%E7%A4%BE%E4%BA%A4%E3%83%80%E3%83%B3%E3%82%B9%E8%AC%9B%E5%B8%AB%20%E8%91%89%E6%9C%88%E4%BF%9D%E5%A5%88%E7%BE%8E&tr=http%3A%2F%2Fsukebei.tracker.wf%3A8888%2Fannounce&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce
+ed2k://|file|DASS-984.mp4|3295558028|F9CBB282ECB0DBE8A69EAE61339B9A79|/
+ed2k://|file|LUCY-029.mp4|3313137911|FD096AA103BD83C7724A3586BD31DF8D|/
