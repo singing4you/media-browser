@@ -17,7 +17,8 @@ type SortMode = 'newest' | 'oldest' | 'title'
 type ViewMode = 'grid' | 'list'
 
 // 作品 + 它所属的角色（「全部作品」页里同一个作品可能来自不同角色，去重后只留一个）
-export type WorksVideo = CrawlVideo & { role?: CrawlSearchRoleRef }
+// dateIsFallback：date 是用「导入日期」兜底的（JAV 库里没抓到上映日期的作品），排序时按未知处理
+export type WorksVideo = CrawlVideo & { role?: CrawlSearchRoleRef; dateIsFallback?: boolean }
 
 interface CrawlWorksGridProps {
   videos: WorksVideo[]
@@ -115,9 +116,17 @@ export function CrawlWorksGrid({
           video.models.some((model) => model.toLowerCase().includes(keyword)),
       )
     }
-    // 「最新发布」= 后端返回的顺序，不用再排
-    if (sort === 'oldest') {
-      list = [...list].sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1))
+    // 「最新发布 / 最早发布」按上映日期排；没有上映日期的（date 是导入日期兜底的）排最后
+    if (sort === 'newest' || sort === 'oldest') {
+      const direction = sort === 'newest' ? -1 : 1
+      list = [...list].sort((a, b) => {
+        const dateA = a.dateIsFallback ? '' : a.date || ''
+        const dateB = b.dateIsFallback ? '' : b.date || ''
+        if (dateA === dateB) return b.id - a.id
+        if (!dateA) return 1
+        if (!dateB) return -1
+        return dateA < dateB ? -direction : direction
+      })
     } else if (sort === 'title') {
       list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'zh'))
     }

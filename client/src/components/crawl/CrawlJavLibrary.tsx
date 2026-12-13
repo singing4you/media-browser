@@ -41,6 +41,8 @@ function toWorksVideo(item: JavLibraryItem, id: number): JavVideo {
     id,
     title,
     date: item.date || new Date(item.updatedAt).toISOString().slice(0, 10),
+    // 没抓到上映日期时 date 是导入日期：排序时按「未知」处理，别把它当成最新发布
+    dateIsFallback: !item.date,
     link: item.source,
     cover: item.cover,
     category: 'JAV',
