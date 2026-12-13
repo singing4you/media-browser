@@ -398,6 +398,12 @@ async function main() {
       '--no-first-run',
       '--no-default-browser-check',
       '--window-size=1600,950',
+      ...(process.env.JAV_COLLECT_WINDOW_POS ? [`--window-position=${process.env.JAV_COLLECT_WINDOW_POS}`] : []),
+      // 窗口在后台 / 被挡住时也让页面照常跑，不降频（配合 Emulation.setFocusEmulationEnabled）
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-features=CalculateNativeWinOcclusion',
       SITE,
     ],
     { stdio: 'ignore' },
@@ -467,6 +473,7 @@ async function main() {
 
   const readActors = () => evaluate('window.__jav.listActors()')
   let actors = await readActors()
+  log('窗口保持在后台，不会每次抢焦点（焦点模拟已开启）；想看进度点任务栏的 Chrome 窗口即可')
   const isTodo = (actor) => !state.done[actor.name] || REDO.has(actor.name)
   log(`女优共 ${actors.length} 个，已采 ${Object.keys(state.done).length} 个，本轮要采 ${actors.filter(isTodo).length} 个（间隔 ${GAP_MIN}~${GAP_MAX} 秒）`)
 
@@ -503,7 +510,6 @@ async function main() {
     }
     attempted.add(actor.name)
     try {
-      await send('Page.bringToFront')
       let status = await evaluate('window.__jav.status()')
       if (!status.sideVisible && status.sideToggle && status.sideToggle.visible) {
         await clickAt(status.sideToggle.x, status.sideToggle.y)
@@ -609,6 +615,22 @@ async function main() {
           (value) => typeof value === 'string',
           20000,
         )
+      }
+      if (!copied) {
+        // 个别情况下页面要求真实焦点才肯复制：这时才把窗口提到前台补一次，正常流程不抢焦点
+        await send('Page.bringToFront')
+        await sleep(500)
+        for (let attempt = 0; attempt < 2 && !copied; attempt++) {
+          const current = await evaluate('window.__jav.copyOption()')
+          if (!current || !current.visible) break
+          const beforeCopied = await evaluate('window.__jav.status().copied')
+          await clickAt(current.x, current.y)
+          copied = await waitForValue(
+            `(() => { const list = window.__copied; return list.length > ${beforeCopied} ? list[list.length - 1] : null })()`,
+            (value) => typeof value === 'string',
+            20000,
+          )
+        }
       }
       if (!copied) throw new Error('没捕获到复制出来的内容')
       if (await evaluate('!!(window.__jav.copyOption() || {}).visible')) {
